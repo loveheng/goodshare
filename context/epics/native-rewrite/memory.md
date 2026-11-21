@@ -12,7 +12,7 @@ epic: native-rewrite
 goodshare 由 Flutter 全量迁移原生 Android（Kotlin + Compose），不走 hybrid 中间态，单版本切换。AI 执行，主约束=验证对账与生态选型缺口，不是编码工时。
 
 ## 断点
-- [断点] 下一步：T2.8b clip/block_extract_audio 重建器（音频区间解码+音轨产物）——T2 主链全部就位后 T2.10 对账收官
+- [断点] 下一步：E2 收官 ✓（T2.1~T2.10 全 [x]）——下一大节点 E3 MCP/goodhub（MCP server Kotlin 重写 + goodhub SDK 反射派发 + 工具清单对照），todos 未拆解待拆
 - [2026-11-20] 评估完成并拍板：用户明确「不使用中间态、使用 AI 能力一步到位」，渐进/hybrid 路线否决；评估 SSOT 落盘 docs/design/native-rewrite-eval.md（§4 模块映射 / §5 生态缺口 / §6 E0~E5 阶段 / §7 在途工作改判 / §8 验收标准）。
 
 ## 显式决策

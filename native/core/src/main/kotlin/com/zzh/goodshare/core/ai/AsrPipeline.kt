@@ -73,7 +73,7 @@ class AsrCueResult(
  *  - 双通道：`transcribe` 纯文本（无 VAD）；`transcribeToCues` 走 VAD 分段（时间轴来自
  *    SpeechSegment.start / sampleRate，sherpa 官方 generate-subtitles.py 统一路线）；
  *  - 音频体检 + 兜底识别（2026-10-08）：「VAD 通道无可用文本但波形有声」时整段直识别兜一次。 */
-class AsrPipeline(private val sherpa: SherpaNative) {
+open class AsrPipeline(private val sherpa: SherpaNative) {
 
     /** recognizer 缓存：模型/目录一致则复用，否则释放重建。 */
     private var rec: SherpaOfflineRecognizer? = null
@@ -105,7 +105,7 @@ class AsrPipeline(private val sherpa: SherpaNative) {
     }
 
     /** 转写并产出字幕 cue（VAD 分段）：音频或视频输入皆可（视频经同一 wav16k 抽音轨）。 */
-    fun transcribeToCues(audioPath: String, model: AsrModel, modelDir: String, vadPath: String?): AsrCueResult {
+    open fun transcribeToCues(audioPath: String, model: AsrModel, modelDir: String, vadPath: String?): AsrCueResult {
         if (vadPath == null) {
             println("[AsrEngine] vad model unavailable, cues channel skipped")
             return AsrCueResult(error = "VAD 模型解出失败（字幕分段通道不可用）")

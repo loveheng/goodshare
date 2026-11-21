@@ -72,6 +72,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
     // 主色调（palette_generator 对位）
     implementation("androidx.palette:palette-ktx:1.0.0")
+    // 片段 trim（media3 Transformer 硬编导出，clip 步骤①对位）
+    implementation("androidx.media3:media3-transformer:1.5.1")
 
     // 仪器化测试（T2.7 真机实证）：MLKit 引擎逐个过真机
     testImplementation("junit:junit:4.13.2")

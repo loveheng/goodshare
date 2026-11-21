@@ -34,7 +34,7 @@ epic: native-rewrite
 
 ## E2 AI 域（=T2，目标时拆解）
 
-- [ ] [2026-11-20] (功能)(层:L3)(重:中) E2 AI 域原生接：MLKit/sherpa Kotlin SDK 直译 + LiteRT-LM/GenieX 原生栈集成（Dart 胶水层消失） (src: 评估 §6-3)
+- [x] [2026-11-20] (功能)(层:L3)(重:中) E2 AI 域原生接：MLKit/sherpa Kotlin SDK 直译（LiteRT-LM 摘除随 T2.9 拍板；Dart 胶水层消失）｜实测 2026-11-21: T2.1~T2.8b+T2.10 全 [x]，:core 267/267 + 真机 8/8，对账清单入 behavior/ (src: 评估 §6-3)
 - [x] [2026-11-20] (功能)(层:L3)(重:重) E2 生态缺口选型收口：pdfrx 渲染替代、pdf 生成、flutter_math_fork 三项逐项选型落稿｜实测 2026-11-21: 评估 §5.1 落稿（①pdfium JNA/bblanchon 复用方案 B 通道 ②PdfDocument+StaticLayout ③JLatexMath 首选+WebView 备选终判挂 E4 PoC；pdfrx 用途实然修正=纯文本提取） (src: 评估 §5)
 - [x] [2026-11-21] (功能) T2.1 WorkflowSpec + BlockKind 纯件移植（workflow.dart/capability.dart 类型面；Icons 标签面 UI 专属 E4 注记） ｜ 验收: WorkflowSpec 组 7 例镜像绿（block_artifacts_test WorkflowSpec 组）｜实测 2026-11-21: 164/164 绿（WorkflowSpecTest 7 例逐条镜像） (src: 评估 §6-3)
 - [x] [2026-11-21] (功能) T2.2 capability/capability_chain/reconstructor 端口面移植（Registry/Placeholder/链式管线；随件落位 AiCapabilities KV 端口[C5 键位逐字]/StandaloneCapability 剥 icon/ReconstructInput/Registry/translation 纯件层[引擎端口/切句/源语判定/路由/服务，TranslationStore 平台面缓办 E4]） ｜ 验收: capabilities_test 3 + capability_chain_test 7 镜像绿｜实测 2026-11-21: 174/174 绿（CapabilityChainTest 7 + AiCapabilitiesTest 3；translation 23 例镜像挂 T2.4） (src: 评估 §6-3)
@@ -44,9 +44,9 @@ epic: native-rewrite
 - [x] [2026-11-21] (功能) T2.6 PDF 文本提取通道（pdfium JNA 绑定 + pdf_to_md 直译） ｜ 验收: 镜像测试绿 + 与 Dart 侧同 PDF 输入对拍向量｜实测 2026-11-21: 250/250 绿（PdfToMdGoldenTest 3 例：Kotlin 提取与 Dart golden 逐字符一致[同一 libpdfium.so 零漂移]；golden=tool/pdf_golden.dart 生成[夹具双语、启发式序号/中文序号双分支命中]；PdfNormalizer 注册入 DocumentNormalizers；途中坑：KDoc 内 chromium_*/* 通配符提前终止注释致语法错） (src: 评估 §5.1)
 - [x] [2026-11-21] (设备) T2.7 MLKit 族直译（ocr/image_label/barcode/translate/palette/document_scan/ml_capability；KV 端口=T2.2 PreferencesPort 已落） ｜ 验收: 真机实证（设备在场窗口）｜实测 2026-11-21: connectedDebugAndroidTest 5/5 真机绿（PLQ110：OCR 夹具/QR 契约面/分类不崩/翻译门禁/Palette）+ assembleRelease R8 绿 175MB（MLKit bundled 主因，E5 发布形态另案） (src: 评估 §6-3)
 - [x] [2026-11-21] (设备) T2.8 sherpa ASR 主链直译（asr_model 三档目录/model_manager 同源下载链[Range 续传]/pcm_resample 多相重采样/AsrPipeline VAD 分段+体检+整段兜底/asr_reconstructor/ sherpa AAR 绑定[1.13.8 同引擎]） ｜ 验收: 真机实证｜实测 2026-11-21: 真机冒烟 OK（PLQ110：TTS 中文语音→MediaCodec 解码→16k→paraformer 转写，内容与脚本匹配）+:core 256/256 绿（PcmResampleTest 3/AsrModelManagerTest 3[本地 Range server]）；模型供料=宿主 hf-mirror curl→adb push（同源下载链实测通） (src: 评估 §6-3)
-- [ ] [2026-11-21] (设备) T2.8b clip/block_extract_audio 重建器 + audio_extract 区间解码（trimVideo 硬编导出对位；依赖 MediaCodec muxer 面） ｜ 验收: 真机片段抽取冒烟 (src: 评估 §6-3)
+- [x] [2026-11-21] (设备) T2.8b clip/block_extract_audio 重建器 + audio_extract（media3 Transformer 硬编 trim + MediaMuxer 流复制/重编码兜底 + 纯视频拒；extensionForCodec 纯函数） ｜ 验收: 真机片段抽取冒烟｜实测 2026-11-21: 真机 2/2 绿（Transformer 区间时长 ±500ms/aac→m4a 流复制+纯视频拒）；真机坑：Transformer 强制主线程（Handler post）+ exports 目录 mkdirs 职责丢失 ENOENT (src: 评估 §6-3)
 - [x] [2026-11-21] (设备) T2.9 LiteRT-LM/GenieX 原生栈集成——**用户拍板不接入，E2 范围摘除**（端侧 LLM 走宿主远程任务面；见 memory 显式决策 2026-11-21） (src: 评估 §6-3；用户裁决)
-- [ ] [2026-11-21] (功能) T2.10 E2 对账收官（AI 域 Dart 测试清单逐条镜像核对 + 对账清单入 behavior/） ｜ 验收: 全量 :core 绿 + 清单入 behavior/ (src: 评估 §8)
+- [x] [2026-11-21] (功能) T2.10 E2 对账收官（AI 域 Dart 测试清单逐条镜像核对 + 对账清单入 behavior/） ｜ 验收: 全量 :core 绿 + 清单入 behavior/｜实测 2026-11-21: :core 267/267 绿 + 真机 8/8；清单入 behavior/e2-ai-domain.md draft 待人工转正；补挂 ai_tags_guard 6 例；四项归属改判（ai_diff/ai_session→E4、ai_proxy/on_device_service→E3） (src: 评估 §8)
 
 ## E3 MCP/goodhub（=T3，目标时拆解）
 
