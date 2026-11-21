@@ -95,3 +95,37 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 状态类观测一律走注入端口的结构化 JSON（stateProvider），不用控件树显隐：setState 后控件树要下一帧重建，页面栈叠加时锚点命中的可能是非栈顶实例，UI 显隐状态不是可靠观测源；UI 动作只用于触发开关类操作。回归：ai-e2e precheck 不依赖 mcp-token-value/reveal 锚点，--self-test 10/10。
 
 logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台时 am start 不重跑入口、令牌行不会重新产出（令牌每次启动轮换且只经 logcat）。发现失败须 am force-stop + am start 真冷启动自愈，并轮询 /debug/action ping 的 contextReady；MCP 令牌改从 /debug/state.app.mcpToken 结构化读取。回归：ai-e2e --precheck 在日志被冲刷后仍通过，报告无令牌泄露。
+
+## native-rewrite 前置（源：goodhub / goodTools / shiguang 迁移教训前置吸取，2026-11-21）
+
+> 来源：goodhub 仓 lessons §native-migration（已按 MCP 宿主架构过滤 shiguang 14 条）+ goodTools lessons §kotlin 移植纪律 + shiguang 原生教训族与 devlog 施工纪律。按 goodshare 架构对号过滤后前置登记——**E0 开工前必读，到对应阶段不得重新踩**。
+
+【数据-选型】不引入 Room（shiguang D4 先例三坑）：存量库无 room_master_table、identity_hash 校验面与 sqflite 存量库纠缠；Android Cursor 懒执行（rawQuery().close() 不触发语句，sqflite await 即执行口径不可直译）；WAL flag 连接池化后读连接不过 SQLiteOpenHelper 回调、busy_timeout 静默回落——goodshare WAL 双连接/binder isolate 重验直接命中。定版 SQLDelight/OpenHelper 优先 + 单连接制对齐 sqflite 受测形状；64 位毫秒列强制 Long (源: shiguang AndroidSqlite/§10 决定 7)
+
+【schema-全结构】迁移链验证契约=「新装 ≡ 升级」全结构同构（列/索引/外键三方 PRAGMA，列按名字典序规范化对比）——只比列集是半盲验证，shiguang D6 靠它抓出迁移链漏建 7 索引（索引只在 onCreate 建、存量升级静默全表扫）；goodshare v23 链平移前先自审同款缺陷 (源: shiguang schema-full-structure)
+
+【stream-协程化】Dart→Kotlin 流式语义三重差：①Dart broadcast listen 同步订阅，Kotlin SharedFlow 无 replay 且 launch 订阅异步——订阅前发射即丢（订阅侧 onSubscription 屏障 + 关键启动 CoroutineStart.UNDISPATCHED）②Dart await delay 让出事件循环，Kotlin runBlocking 下 Thread.sleep 阻塞主线程饿死全部收集协程（测试轮询一律挂起式 delay）③OkHttp WS 收对端关帧须客户端 onClosing 回应 close 才完成握手——goodshare AiQueueService/MCP 流式面 E2/E3 适用 (源: shiguang native-migration，经 goodhub 过滤)
+
+【golden-镜像】黄金向量镜像既有测试时，生成器 expect 落盘前必须与源测试断言逐字段机械核对，仅看终态不放行——凭直觉复用骨架会让转移语义整体走样且对拍自证不出 (源: shiguang fsm-vector-mirror)
+
+【平移-写列核对】命令面平移对拍必须逐字段核对 handler values 组装与源语言字典，不只 fromJson 面——「fromJson 对拍全绿 + handler 漏写一列」可同存（shiguang updatePlan open_items 漏行实录）；布尔位混形（JSON true/false vs DB 行 0/1）禁直传，落库一律模型构造+统一转换——goodshare ItemActionHandler 直译 E1 适用 (源: shiguang native-migration，经 goodhub 过滤)
+
+【json-宽松解析】kotlinx parseToJsonElement 默认宽松解析裸词成功（Dart jsonDecode 严格抛错）——坏输入分支语义静默漂移，契约面向量用真语法错体触发；kotlinx 严格口径按需显式配置 (源: shiguang KotlinJson，经 goodhub 过滤)
+
+【android-http】内嵌 MCP 传输层 E3 直接适用：①android.jar 不含 JDK com.sun.net.httpserver（JVM-only 包，编译运行双缺）②第三方内嵌 server 三连败（NanoHTTPD 绑全接口违反仅回环拍板 / smart-http accept 静默挂起）→ 自研 mini HTTP（ServerSocket BIO 仅绑回环）先例 ③真机环回 getLoopbackAddress() 部分设备解析 ::1 仅绑 IPv6——显式绑 127.0.0.1 字面量（与 adb reverse 同口径）(源: shiguang AndroidHttp/AndroidLoopback + goodTools 纯 JVM HTTP)
+
+【jca-分叉】桌面 JDK 与 Android Conscrypt 的 JCA 行为分叉（EdEC/XEC spec 类不可用），纯 JVM 全绿掩盖真机路径——goodshare Vault 加密落盘密钥算子选 BouncyCastle 低阶承载，真机仪器测试消标 (源: shiguang ConscryptEdCurve，经 goodhub 过滤)
+
+【r8-keep】Flutter 插件链从不设 minifyEnabled，release 从未真正缩减——R8 前提全失真（shiguang 纠偏）；LiteRT R8 混淆致 JNI SIGABRT（goodhub 实录）——goodshare MLKit×7/sherpa_onnx/rich_text uniffi AAR 全查 consumer rules，E0 配 keep + release 冒烟，不等 E5 (源: shiguang 第 8 批 + goodhub)
+
+【基线-采集】像素/走查基线采集纪律：Flutter 内容在独立 Surface 合成，window 级 PixelCopy 恒全黑——截图走 RepaintBoundary 经 channel 同步 latch；channel error 必须回读校验（fire-and-forget 吞错+停留页极具迷惑性）；「A+叠加 B」合成态=先唤起浮层后截图；navigate ok:true ≠ 页面已跳（白名单缺项静默，按页名核对帧内容）；采集窗口前移抢在 Gradle/AGP 重构破坏 Flutter 编译环境之前 (源: shiguang flutter-bridge-pitfalls/拍板③)
+
+【compose-宿主】insets 双扣是三项目共同翻车区（shiguang 导航栏八轮返工/goodhub 主页+抽屉双份留白）：Scaffold contentWindowInsets 与组件自带 inset 叠加重复扣减——Compose 全量重写 E4 动工前先读此条；ModalBottomSheet 在独立 dialog 窗口，语义树/走查须反射扫全窗口；uiautomator bounds 本就是物理像素，去 ×dpr 直用 (源: shiguang Day-2 族 + goodhub 11-20/21 对账批)
+
+【jvm-测试定钟】JVM 测试凡有「时刻+相对窗」注入口，播种一律定钟禁依赖真实时钟（跨日界后语义分支变形=白绿夜红）(源: shiguang JvmTestWallClock，经 goodhub 过滤)
+
+【vm-测试竞态】Compose VM 事件流测试：显式 setMain(UnconfinedTestDispatcher)+finally resetMain；先订阅（onSubscription 挂门）后发射 (源: shiguang ComposeVmTest，经 goodhub 过滤)
+
+【移植-语言纪律】Dart→Kotlin 语言/API 形状族 goodTools lessons §kotlin 已成表（kotlin.math 顶层函数/异常消息独立字段承载/gson 整数归一 Long/中文标识符 ${} 包裹/嵌套块注释/to 与 Elvis 优先级/JUnit 命名参禁忌/独立 Gradle 工程三坑），移植时照表执行，不逐条复述 (源: goodTools §kotlin)
+
+【agp-构建】Flutter 插件链在场过渡期，AGP「Dependency androidx.* requires compileSdk≥N」=缓存内陈旧插件硬编码低版本——根构建脚本对 library 子项目钳 compileSdk 下限 (源: shiguang android构建)

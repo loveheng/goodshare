@@ -15,7 +15,7 @@ format: v3
 
 ## misc
 
-- [ ] [2026-10-15] (清理)(层:L1)(重:轻) LLM 迁出遗留物清理：仓库样例 `updates/llm-manifest.json` 已无代码消费（self-update.md 该节已标退役）；用户设备上已下载的 ~1.5GB 模型文件成孤儿（不强制清理，M2 已知残留）——自更新「清理缓存」入口或下次发版时一并处理 (src: ai, 2026-10-15 文档漂移对账)
+- [ ] [2026-10-15] (优化)(层:L1)(重:轻) LLM 迁出遗留物清理：仓库样例 `updates/llm-manifest.json` 已无代码消费（self-update.md 该节已标退役）；用户设备上已下载的 ~1.5GB 模型文件成孤儿（不强制清理，M2 已知残留）——自更新「清理缓存」入口或下次发版时一并处理 (src: ai, 2026-10-15 文档漂移对账)
 
 - [ ] [2026-10-05] (功能)(层:L1)(重:重) 独立 MCP 日程 app「拾光/shiguang」（**已立项**，仓库 ~/app/shiguang，设计冻结稿 e72b737）：大脑在桌面 AI 客户端（零端侧 LLM，复刻 goodshare Human-AI 对称架构）；三表模型（plans 带 spec/open_items/importance、fixed_slots 带星期集合、blocks 带 source/pinned/label）、九工具面、三层行为层（instructions/prompts/skill）、确定性 Housekeeper 管家；SSOT=~/app/shiguang/docs/design/schedule-app.md（**已冻结**，十轮评审 392ea83：九工具面不变、模型仅 plans+5 字段 blocks+3 标志位）；下一步=flutter create + dev-init 起骨架、MCP 框架层搬运 (src: 用户发起，十轮评审后冻结)
 - [ ] [2026-10-02] (测试)(层:L0)(重:中) ~~端侧 LLM 4B 档真机实测~~**迁出至宿主仓**（2026-10-15）：goodshare 已不持有端侧 LLM（ai-app-split M2），4B/NPU 选型归 goodhub 账本（宿主 BYOK 云端已通、端侧模型档选型待宿主侧排期）；本仓不再跟进 (src: ai, 4B/NPU 讨论链拍板 → 2026-10-15 归属更正)
