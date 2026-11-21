@@ -1,0 +1,8 @@
+{
+  "markdown": "## 1. Quarterly Report Draft\n\nThis paragraph contains regular sentence text for the body block.\n\n## 二、验收结论与后续工作\n\n中文正文段落，验证 对 文本层的提取保真。\n\n",
+  "meta": {
+    "chars": 136,
+    "degraded_blocks": 0,
+    "truncated": false
+  }
+}

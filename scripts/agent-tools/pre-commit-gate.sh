@@ -1,11 +1,12 @@
 #!/bin/sh
-# pre-commit 聚合门禁：提交前机械拦截——arch-guard 架构硬约束 + docs-lint 文档规范。
-# 复用既有单工具而非重写规则；无 lib/ 改动则跳过 arch-guard，无 docs/ 改动则跳过 docs-lint。
+# pre-commit 聚合门禁：提交前机械拦截——arch-guard 架构硬约束 + docs-lint 文档规范 + native 单测。
+# 复用既有单工具而非重写规则；无 lib/ 改动则跳过 arch-guard，无 docs/ 改动则跳过 docs-lint，
+# 无 native/ 改动则跳过 :core:test（native-rewrite E0 接入，秒级 JVM 测试门）。
 #
 # toolbox-script
 # format: v1
 # name: pre-commit-gate
-# summary: 提交前门禁：按改动范围分派 arch-guard（lib/ 改动）与 docs-lint（docs/ 改动），任一 FAIL 拒绝提交
+# summary: 提交前门禁：按改动范围分派 arch-guard（lib/）、docs-lint（docs/）、:core:test（native/），任一 FAIL 拒绝提交
 # trigger: pre-commit
 # after: arch-guard,docs-lint
 # cat: test
@@ -14,7 +15,7 @@
 # self-test: --self-test
 
 set -u
-ROOT=''; LIB_TOUCHED=0; DOC_TOUCHED=0; SELF_TEST=0; JSON_ONLY=0
+ROOT=''; LIB_TOUCHED=0; DOC_TOUCHED=0; NATIVE_TOUCHED=0; SELF_TEST=0; JSON_ONLY=0
 
 usage() {
   cat <<'EOF'
@@ -44,9 +45,11 @@ detect_touched() {
   if git -C "$ROOT" diff --cached --quiet 2>/dev/null; then
     LIB_TOUCHED=$(git -C "$ROOT" diff --name-only HEAD -- lib | wc -l)
     DOC_TOUCHED=$(git -C "$ROOT" diff --name-only HEAD -- docs | wc -l)
+    NATIVE_TOUCHED=$(git -C "$ROOT" diff --name-only HEAD -- native | wc -l)
   else
     LIB_TOUCHED=$(git -C "$ROOT" diff --cached --name-only -- lib | wc -l)
     DOC_TOUCHED=$(git -C "$ROOT" diff --cached --name-only -- docs | wc -l)
+    NATIVE_TOUCHED=$(git -C "$ROOT" diff --cached --name-only -- native | wc -l)
   fi
   return 0
 }
@@ -72,16 +75,25 @@ run() {
       echo "⚠ docs-lint.sh 缺失，跳过（fail-open）"
     fi
   fi
+  if [ "$NATIVE_TOUCHED" -gt 0 ]; then
+    echo "==> pre-commit-gate: native/ 有改动，跑 :core:test"
+    if [ -x "$ROOT/native/gradlew" ]; then
+      (cd "$ROOT/native" && ./gradlew -q :core:test) || { rc=1; agg=$((agg+1)); }
+    else
+      echo "FAIL native/gradlew 缺失或不可执行，native/ 改动无法验证（fail-closed）"
+      rc=1; agg=$((agg+1))
+    fi
+  fi
   if [ "$rc" -eq 0 ]; then
     if [ "$JSON_ONLY" -eq 1 ]; then
       json_out "OK" "info" "pre-commit门禁通过" ""
       return 0
     fi
-    echo "OK: pre-commit 门禁通过（lib 改动=$LIB_TOUCHED docs 改动=$DOC_TOUCHED）"
+    echo "OK: pre-commit 门禁通过（lib 改动=$LIB_TOUCHED docs 改动=$DOC_TOUCHED native 改动=$NATIVE_TOUCHED）"
     return 0
   fi
   if [ "$JSON_ONLY" -eq 1 ]; then
-    json_out "FAIL" "error" "pre-commit门禁: $agg 项未过（lib=$LIB_TOUCHED docs=$DOC_TOUCHED）" "裸跑对应工具看明细；历史遗留加各工具白名单只减不增"
+    json_out "FAIL" "error" "pre-commit门禁: $agg 项未过（lib=$LIB_TOUCHED docs=$DOC_TOUCHED native=$NATIVE_TOUCHED）" "裸跑对应工具看明细；历史遗留加各工具白名单只减不增"
     return 1
   fi
   echo "FAIL: $agg 项门禁未过，禁止提交"

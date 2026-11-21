@@ -49,12 +49,23 @@ AI 执行改变的不是风险清单，而是风险排序：写码速度不再�
 
 ## 5. 生态缺口（唯一硬风险区，须逐项选型）
 
-| Dart 包 | 用途 | 原生现状 | 待办 |
-|---|---|---|---|
-| pdfrx | PDF 渲染/注释 | pdfium 有 JNI 封装；Android PdfRenderer 能力弱 | 选型待办（pdfium wrapper vs 自渲染） |
-| pdf | PDF 生成 | Android PdfDocument（Canvas 系，能力有限） | 选型待办 |
-| flutter_math_fork | 数学公式排版 | 无等价原生库 | WebView+KaTeX 或等价方案待选 |
-| flutter_svg | SVG 渲染 | Coil svg/androidsvg 等价 | 低风险 |
+| Dart 包 | 用途（实然盘点修正） | 选型结论（2026-11-21 收口，详见 §5.1） |
+|---|---|---|
+| pdfrx | **纯文本层提取**（pdf_to_md.dart 仅此一处消费，无阅读器/注释面） | ✅ pdfium C API + JNA 直连（bblanchon/pdfium-binaries）——复用 T1.7 方案 B 通道 |
+| pdf | PDF 生成（pdf_export.dart：A4 多页纯文本流 + 内嵌 CJK 字体） | ✅ Android PdfDocument + StaticLayout（平台原生零新依赖） |
+| flutter_math_fork | 数学公式排版（行内 `$…$` + 块级 `$$…$$`，离线无 WebView） | ✅ 首选 JLatexMath Android 线（noties fork），WebView+KaTeX 降级备选；**终判待 E4 真机 PoC** |
+| flutter_svg | SVG 渲染（nautilus 图标 + mermaid 转码产物） | Coil svg 等价（低风险维持，E4 落地） |
+
+### 5.1 选型依据（2026-11-21 选型收口轮）
+
+**① PDF 文本提取：pdfium C API + JNA（bblanchon/pdfium-binaries）**
+消费面实然 = `page.loadText()` 每页文本层（95 行消费端），`FPDFText_LoadPage/CountChars/GetText` 等约 6 个 C 函数即覆盖。选 pdfium JNA 的理由：与 Flutter 侧 pdfrx（底层即 pdfium）**同引擎同提取语义**，零漂移，且完全复用 T1.7 rich_text 方案 B 的通道模式（JNA + 环境变量/库名/兄弟仓三级查找）；bblanchon 产物活跃维护（linux-x64 测试面 + android arm64 真机面双端同源，BSD-3）。淘汰：PDFBox-android（换引擎——提取序/空白噪声漂移 + 桌面/真机双 artifact + CJK 字体资源额外装配）、Android PdfRenderer（无文本提取能力）、iText/MuPDF（AGPL 许可）、自建 pdfium JNI（重复造轮子）。**待实证**（E2 施工轮）：bblanchon 版本与 pdfrx 内置 pdfium 版本的提取输出对拍 golden；真机 arm64 打包与 R8 keep（FPDF_* 纯 C 函数面预计零 keep）。
+
+**② PDF 生成：Android PdfDocument + StaticLayout**
+pdf_export 实然消费面 = A4 多页 + 边距 + 标题/元信息/正文/摘要/标签/灵感/块附录的纯文本流式排版 + CJK 字体内嵌（DroidSansFallbackFull.ttf 原样复用）——StaticLayout 行断 + Canvas.drawText + 手工翻页即完全覆盖，评估稿「Canvas 系能力有限」的风险面（表格/图片/复杂布局）对本用例不成立。零新依赖。淘汰：pdfBox 写路径（仅为排版便利引双引擎不值）、iText（AGPL）。落点 E4（android.graphics 平台面，:core 不承载）。
+
+**③ 数学公式排版：JLatexMath Android 线首选，WebView+KaTeX 备选，终判待 PoC**
+与现役 flutter_math_fork 的精神同构（**离线、无 WebView**）：noties/jlatexmath-android（2023 定格、稳定无活跃维护，生态事实标准；Markwon latex 插件同底座）→ 原生渲染出位图直接进 Compose 文本流，行内嵌入顺滑、无 WebView 生命周期负担。新出 latex-renderer-android（2026-01 上架，未经验证）与 Kai 引擎（成熟度不明）暂不入列，PoC 轮复核。取舍：JLatexMath LaTeX 覆盖度 < KaTeX——覆盖不住的子集走既有 `onErrorFallback` 同款降级（等宽源码原样显示，不丢内容——降级铁律平移）；若 PoC 覆盖度/性能不达标，降级备选 = WebView + KaTeX（离线打包 katex 资产，共享 WebView 池）。**终判挂 E4 渲染轮真机 PoC**（覆盖度抽样对拍 flutter_math_fork 形态 + 渲染时延），结论回写本节。
 
 ## 6. 执行阶段（内部里程碑，单版本发布）
 

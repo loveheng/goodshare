@@ -53,3 +53,4 @@ format: v2
 - [2026-10-17] instant-sampling T2 UI 即时入口与交互：摘要卡「即时生成」动作 + inline loading + 转后台处理链接 + 即时预览卡（虚线边/时效/截断标注）+ 采用（expected_version + version_conflict 分级）+ 忽略 + 降级转入队（人工打勾回收） (域: instant-sampling)
 - [2026-10-17] instant-sampling T3 goodhub 配额分池：samplingRequestHandler 读 pool 扩展字段（key 派生 $serverKey:$pool）+ SamplingQuota caps 覆盖表（instant 60/60min、默认 20 不变）；单测钉两池独立计数（人工打勾回收） (域: instant-sampling)
 - [2026-10-17] instant-sampling T4 契约回写：goodshare ai-app-split.md §3.11 扩族（ai_summarize_now 契约 + pool 字段约定）+ goodhub index.md sampling 行补「pool 分池」（人工打勾回收） (域: instant-sampling)
+- [2026-11-21] 在途工作改判落地：goodhub-local-plugin #7/#8/#9/#10 与 ai-app-split 四项 `候` 级延后件的改判标注补齐对应 epic todos（#9/#10 门禁与联调改原生版包执行；#7/#8 随原生 MCP 面收口；候级件落点移原生版，Flutter 侧冻结） (域: native-rewrite)

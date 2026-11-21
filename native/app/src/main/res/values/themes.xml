@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material.NoActionBar：避免继承框架默认主题自带 ActionBar（shiguang lesson：
+         冷启动顶栏压内容裁顶）；edge-to-edge 由 MainActivity enableEdgeToEdge 启用。 -->
+    <style name="Theme.GoodshareNative" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

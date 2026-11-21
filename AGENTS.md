@@ -3,6 +3,7 @@
 本仓库的 AI 协作体系在 `.agents/skills/`（随仓库版本化），**按需读取对应 SKILL.md**，不要凭记忆猜项目约定：
 
 - **工作流事实源（构建/测试/运行命令唯一出处）**：`.agents/skills/goodshare-workflow/SKILL.md`
+- **原生迁移工作流（native-rewrite）**：`.agents/skills/goodshare-native-workflow/SKILL.md`——native/ 零 Flutter Gradle 工程命令唯一出处与工具链基线；迁移评估 SSOT = `docs/design/native-rewrite-eval.md`
 - **功能落点索引（改前先定位）**：数据 = `docs/project/index.md`，规约 = `.agents/skills/goodshare-index/SKILL.md`
 - **记忆与日志体系（dev-loop）**：`context/`——会话开始先读 `context/CURRENT`，再只读对应 epic 的 `memory.md` 恢复上下文；代码变更须按协议追加 devlog
 - **待办列表规范（memo-collector v3）**：全局 skill `~/.agents/skills/memo-collector/` 是 `context/todos.md` 格式 **SSOT**（v3 在类型后可选挂 `(降级)/(暂缓)/(候)` 状态与 `(层:L0-L4)` `(重:轻/中/重)` 元数据，便于跨项目排序）；`@todo-groom` 归并去重，每周自动化巡检防回潮；机械校验由 `context-lint`（toolbox 全局池）覆盖
