@@ -42,9 +42,10 @@ epic: native-rewrite
 - [x] [2026-11-21] (功能) T2.4 subtitle 字幕 codec + image_labels_zh 数据件移植（SubtitleMode/AsrCue 模型半件与 translation 纯件已随 T2.2 落位） ｜ 验收: subtitle_test 17 例 + translation_test 23 例镜像绿｜实测 2026-11-21: 235/235 绿（SubtitleTest 17 + TranslationTest 23；languageLabel 补挂；途中坑：Subtitle.kt Write 顶掉模型半件致编译断——收账口径修正，验证须查 exit code 非 grep 输出） (src: 评估 §6-3)
 - [x] [2026-11-21] (功能) T2.5 QueueConsumer 同步化移植（轮询消费循环+通知面对接 onTaskQueued；随件 OcrReconstructor[OcrEngine 端口化，MLKit 实现留 T2.7]） ｜ 验收: queue_consumer_test 12 例镜像绿｜实测 2026-11-21: 247/247 绿（QueueConsumerTest 12 首跑即绿；Timer/心跳→ScheduledExecutor、Future.timeout→子线程 get(timeout) 平台移位留痕；块媒体解析 documentsDir 未注入 fail-closed 抛错=Dart path_provider 异常同归宿） (src: 评估 §6-3)
 - [x] [2026-11-21] (功能) T2.6 PDF 文本提取通道（pdfium JNA 绑定 + pdf_to_md 直译） ｜ 验收: 镜像测试绿 + 与 Dart 侧同 PDF 输入对拍向量｜实测 2026-11-21: 250/250 绿（PdfToMdGoldenTest 3 例：Kotlin 提取与 Dart golden 逐字符一致[同一 libpdfium.so 零漂移]；golden=tool/pdf_golden.dart 生成[夹具双语、启发式序号/中文序号双分支命中]；PdfNormalizer 注册入 DocumentNormalizers；途中坑：KDoc 内 chromium_*/* 通配符提前终止注释致语法错） (src: 评估 §5.1)
-- [ ] [2026-11-21] (设备) T2.7 MLKit 族直译（ocr/image_label/barcode/translate/palette/document_scan/ml_capability/capabilities KV 端口） ｜ 验收: 真机实证（设备在场窗口） (src: 评估 §6-3)
-- [ ] [2026-11-21] (设备) T2.8 sherpa ASR 族 + audio_extract + clip/block_extract_audio 重建器 + model_manager ｜ 验收: 真机实证 (src: 评估 §6-3)
-- [ ] [2026-11-21] (设备) T2.9 LiteRT-LM/GenieX 原生栈集成 ｜ 验收: 真机实证 (src: 评估 §6-3)
+- [x] [2026-11-21] (设备) T2.7 MLKit 族直译（ocr/image_label/barcode/translate/palette/document_scan/ml_capability；KV 端口=T2.2 PreferencesPort 已落） ｜ 验收: 真机实证（设备在场窗口）｜实测 2026-11-21: connectedDebugAndroidTest 5/5 真机绿（PLQ110：OCR 夹具/QR 契约面/分类不崩/翻译门禁/Palette）+ assembleRelease R8 绿 175MB（MLKit bundled 主因，E5 发布形态另案） (src: 评估 §6-3)
+- [x] [2026-11-21] (设备) T2.8 sherpa ASR 主链直译（asr_model 三档目录/model_manager 同源下载链[Range 续传]/pcm_resample 多相重采样/AsrPipeline VAD 分段+体检+整段兜底/asr_reconstructor/ sherpa AAR 绑定[1.13.8 同引擎]） ｜ 验收: 真机实证｜实测 2026-11-21: 真机冒烟 OK（PLQ110：TTS 中文语音→MediaCodec 解码→16k→paraformer 转写，内容与脚本匹配）+:core 256/256 绿（PcmResampleTest 3/AsrModelManagerTest 3[本地 Range server]）；模型供料=宿主 hf-mirror curl→adb push（同源下载链实测通） (src: 评估 §6-3)
+- [ ] [2026-11-21] (设备) T2.8b clip/block_extract_audio 重建器 + audio_extract 区间解码（trimVideo 硬编导出对位；依赖 MediaCodec muxer 面） ｜ 验收: 真机片段抽取冒烟 (src: 评估 §6-3)
+- [x] [2026-11-21] (设备) T2.9 LiteRT-LM/GenieX 原生栈集成——**用户拍板不接入，E2 范围摘除**（端侧 LLM 走宿主远程任务面；见 memory 显式决策 2026-11-21） (src: 评估 §6-3；用户裁决)
 - [ ] [2026-11-21] (功能) T2.10 E2 对账收官（AI 域 Dart 测试清单逐条镜像核对 + 对账清单入 behavior/） ｜ 验收: 全量 :core 绿 + 清单入 behavior/ (src: 评估 §8)
 
 ## E3 MCP/goodhub（=T3，目标时拆解）

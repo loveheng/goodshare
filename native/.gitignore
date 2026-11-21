@@ -2,3 +2,6 @@
 build/
 .kotlin/
 local.properties
+
+# 第三方引擎 AAR（外部获取：见 goodshare-native-workflow skill 下载令，不入仓）
+libs/

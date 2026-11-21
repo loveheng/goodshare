@@ -126,12 +126,15 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 
 【vm-测试竞态】Compose VM 事件流测试：显式 setMain(UnconfinedTestDispatcher)+finally resetMain；先订阅（onSubscription 挂门）后发射 (源: shiguang ComposeVmTest，经 goodhub 过滤)
 
+【迁移-基线介质-screencap】adb screencap 对 Flutter SurfaceView 合成 App 恒全黑（ui-tree 有树、桥 ping 通）——本机 surfaceflinger 截图不含 Flutter 独立 Surface 层（PixelCopy 教训的 screencap 变体）；帧介质定版=debug 桥 RepaintBoundary 帧，原生侧用同口径截图端点，双端禁混介质对拍 (源: native-rewrite T0.6)
+
+【迁移-跨仓path依赖】兄弟仓被依赖方重构（删 Flutter 包转纯 Android 库）后，本仓 path 依赖静默断链——被依赖方重构必须当轮全仓 grep 消费方并同步修复；11-09 后 Flutter 冻结无构建触发，断链无人发现即此成因 (源: native-rewrite T0.6)
+
+【迁移-JSONL追加】追加行一律 printf '%s\n'（'%s' 吃掉尾换行，多条 JSONL 连成一物理行）；对追加型文件按关键词 sed 行级删改前先确认逐行规范（无尾换行文件整行连坐） (源: native-rewrite T0.7)
+
 【移植-语言纪律】Dart→Kotlin 语言/API 形状族 goodTools lessons §kotlin 已成表（kotlin.math 顶层函数/异常消息独立字段承载/gson 整数归一 Long/中文标识符 ${} 包裹/嵌套块注释/to 与 Elvis 优先级/JUnit 命名参禁忌/独立 Gradle 工程三坑），移植时照表执行，不逐条复述 (源: goodTools §kotlin)
 
 【agp-构建】Flutter 插件链在场过渡期，AGP「Dependency androidx.* requires compileSdk≥N」=缓存内陈旧插件硬编码低版本——根构建脚本对 library 子项目钳 compileSdk 下限 (源: shiguang android构建)
 
-- [迁移-基线介质] adb screencap 对 Flutter SurfaceView 合成 App 恒全黑（ui-tree 有树、桥 ping 通、内容渲染正常） ➔ Flutter 内容经独立 Surface 合成，本机 surfaceflinger 截图不含该层——shiguang「PixelCopy 只取 View 层」教训的 screencap 变体 ➔ 帧介质定版=debug 桥 /debug/screenshot（RepaintBoundary 重渲染内容区），原生侧 E4 用 app-debug-bridge native 版截图端点同口径对齐；双端禁混介质对拍 (Ref: native-rewrite T0.6)
 
-- [跨仓-path依赖] 正典 build-apk 突然失败：pub get 报 app_debug_bridge path 依赖无 pubspec ➔ 兄弟仓 11-10 f56ff8f 转纯 Android 库物理删除 Flutter 包，goodshare pubspec 的 ../app_debug_bridge 断链——被依赖方重构后依赖方静默腐坏（11-09 后 Flutter 冻结无构建触发，无人发现） ➔ 跨仓 path 依赖的兄弟仓重构必须当轮全仓 grep 消费方并同步修复（goodhub 摘除时只修了本仓）；本轮装机用 11-09 现成 debug APK 绕行，构建修复另案 (Ref: native-rewrite T0.6)
 
-- [脚本-manifest] 采集器 manifest 追加 6 条后 cat 为空 ➔ printf '%s' "$(json_line)" 吃掉尾换行，多条 JSONL 连成一物理行，sed -i 按关键词清理时整行连坐删光 ➔ 追加行一律 printf '%s\n'；JSONL 按关键词 sed 清理前先确认逐行规范（无尾换行的追加型文件禁用行级 sed 删改） (Ref: native-rewrite T0.7)

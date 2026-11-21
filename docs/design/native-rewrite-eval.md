@@ -71,7 +71,7 @@ pdf_export 实然消费面 = A4 多页 + 边距 + 标题/元信息/正文/摘要
 
 1. **E0 契约与骨架**：同仓分支 `native-rewrite`（已切，2026-11-21）+ 仓内独立 `native/` 零 Flutter Gradle 工程（goodTools/shiguang 先例，`:core` 禁进 Flutter android/ 根）+ 分层骨架 + CI + goodshare-workflow 原生版（含 §9 AI 施工规程 + §10 契约冻结清单）+ **像素基线采集前移**（抢在 Gradle/AGP 重构破坏 Flutter 编译环境之前）+ **R8 keep 预审计**（MLKit×7/sherpa_onnx/rich_text uniffi AAR 的 consumer rules；Flutter 插件链时代 release 从未真正缩减）。
 2. **E1 数据与核心域**：schema v23 基线对齐（新装≡升级全结构同构）+ models + action 命令层（human-ai-parity 平移，handler 写列逐字段核对）+ 单测对账。
-3. **E2 AI 域**：MLKit/sherpa/LiteRT-LM 全量原生接（含 §5 缺口选型收口）。
+3. **E2 AI 域**：MLKit/sherpa 全量原生接（含 §5 缺口选型收口）；LiteRT-LM 不接入（2026-11-21 用户拍板——端侧 LLM 语义走宿主远程任务面，原生无消费面）。
 4. **E3 MCP/goodhub**：MCP server Kotlin 重写 + goodhub SDK 反射派发接入 + 工具清单对照。
 5. **E4 UI 全量**：Compose 逐页重写（ui-design.md 为对账基准）。
 6. **E5 验证与发布**：功能 parity checklist 逐项对账 + 真机验收 + 同签名出包。

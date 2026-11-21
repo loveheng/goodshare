@@ -12,7 +12,7 @@ epic: native-rewrite
 goodshare 由 Flutter 全量迁移原生 Android（Kotlin + Compose），不走 hybrid 中间态，单版本切换。AI 执行，主约束=验证对账与生态选型缺口，不是编码工时。
 
 ## 断点
-- [断点] 下一步：T2.7 设备面节点（MLKit 族直译）——auto 链停（设备面 auto 资格不合格）：待设备在场窗口或显式指令
+- [断点] 下一步：T2.8b clip/block_extract_audio 重建器（音频区间解码+音轨产物）——T2 主链全部就位后 T2.10 对账收官
 - [2026-11-20] 评估完成并拍板：用户明确「不使用中间态、使用 AI 能力一步到位」，渐进/hybrid 路线否决；评估 SSOT 落盘 docs/design/native-rewrite-eval.md（§4 模块映射 / §5 生态缺口 / §6 E0~E5 阶段 / §7 在途工作改判 / §8 验收标准）。
 
 ## 显式决策
@@ -23,4 +23,5 @@ goodshare 由 Flutter 全量迁移原生 Android（Kotlin + Compose），不走 
 - [2026-11-21] [SSOT 修正] schema v16 ➔ v23（lib/data/db.dart 实测 version: 23）＋ 数据选型 Room ➔ SQLDelight/OpenHelper 优先、不引入 Room（shiguang D4 先例：room_master_table 纠缠/Cursor 懒执行/WAL 池化回调三坑）；迁移硬约束改述=与 sqflite v23 现网库逐列对齐 + 新装≡升级全结构同构对拍。评估稿 §3/§4/§6/§8 与 todos E1 已同步改写。
 - [2026-11-21] 三仓教训前置吸收：goodhub/goodTools/shiguang 的 native-migration 教训按 goodshare 架构过滤 15 条，落 lessons.md §native-rewrite 前置（E0 开工前必读）；AI 施工规程并入评估稿 §9（生成通道禁读 Flutter 实现体/黄金向量只读契约/边界向量人工确认语义）；像素基线采集前移 + R8 keep 预审计并入 E0。
 - [2026-11-21] [SSOT 补记] markdown 媒体行通道拍板（T1.7 confirm 台账裁决，用户选 B）：:core 经 JNA 5.17.0 直连 rich_text Rust 核心（librich_text_uniffi 扁平 C-ABI rt_parse_to_json，与 Dart ffi.dart 同库同函数，解析语义单一事实源零漂移）；自持窄扫描器（方案 A）否决。查找序 RICH_TEXT_LIB→库名→兄弟仓 cargo 产物（gradle test 探测兜底）；E2/E3/E4 原生消费走同通道，勿另起解析实现。护城河/块校验两消费点的递归口径不对称（lostMediaUrls 顶层 only、findMediaRow 递归 Quote）属实然契约，禁统一。
+- [2026-11-21] [SSOT 修正] T2.9 LiteRT-LM/GenieX 原生栈 ➔ 不接入（用户拍板 2026-11-21）：E2 范围摘除，评估 §6-3 同步改判；端侧 LLM 语义走宿主远程任务面（llm_summarize/llm_tags/template_apply 本就是远程集合），原生端侧无消费面。T2.8 sherpa ASR 走同源下载链（hf-mirror→运行期下载进 app 私有目录不入仓，真机冒烟为验收）。
 - [2026-11-21] 双包并存对比策略（用户拍板）：线上包（v1.3.3 线上分发）继续承载既有接入链路（MCP 接入/接入指南/PC 桥口径不动）；原生版以 `.native` 后缀 +「拾贝 Native」标识并存真机，parity 双包直测对比。Flutter 构建断链（app_debug_bridge path 断链）**不修**——基线/参照用现成产物（已采 6 组基线帧来自 11-09 debug 变体：主干 UI 与线上包同源，且 debug 有桥可采帧；线上 release 无桥、本机 screencap 对 Flutter 恒黑，物理不可采）；构建链修复随 P5 切换点 Dart 桥退役统一收口（暂缓）。

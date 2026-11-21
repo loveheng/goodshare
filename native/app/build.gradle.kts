@@ -20,6 +20,7 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0-native"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -60,4 +61,26 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.9.3")
+
+    // ── ML Kit 族（T2.7 直译；bundled 变体离线可用，国内无 GMS 也能跑）──
+    // OCR（中文脚本，模型随 APK 打包）+ 分类 base + 条码 + 翻译（语言包 Play 下发，国内常走 Noop）
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    implementation("com.google.mlkit:translate:17.0.3")
+    // 文档扫描（GMS API，运行时优雅降级）
+    implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1")
+    // 主色调（palette_generator 对位）
+    implementation("androidx.palette:palette-ktx:1.0.0")
+
+    // 仪器化测试（T2.7 真机实证）：MLKit 引擎逐个过真机
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    // 夹具生成：QR 码位图（test-only，不入产物）
+    androidTestImplementation("com.google.zxing:core:3.5.3")
+
+    // ── sherpa-onnx ASR（T2.8）：官方 release AAR，与 Dart 插件同引擎同版本 1.13.8 ──
+    // AAR 不入仓（native/.gitignore libs/）；获取令见 goodshare-native-workflow skill。
+    implementation(files("../libs/sherpa-onnx-1.13.8.aar"))
 }
