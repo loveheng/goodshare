@@ -1,0 +1,393 @@
+{
+  "vectors": [
+    {
+      "vector_id": "read.loop.add_list_get",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「工具闭环：add_item → list_items → get_item」",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 10, "method": "tools/call", "params": {"name": "add_item", "arguments": {"content": "https://example.com/cool", "tags": ["测试"]}}},
+          "expect": {"error": {"exists": false}}
+        },
+        {
+          "call": {"id": 11, "method": "tools/call", "params": {"name": "list_items", "arguments": {"query": "cool"}}},
+          "expect": {"payload.items": {"notLength": 0}},
+          "capture": {"found_id": "payload.items[0].id"}
+        },
+        {
+          "call": {"id": 12, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${found_id}"}}},
+          "expect": {"payload.text": {"contains": "example.com"}}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.update.patch.snapshot",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「update_item：patch 生效；machine_json 对象自动编码并通过 Schema 校验」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "原文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${a.id}", "patch": {"title": "新标题", "tags": ["mcp"], "machine_json": {"schema": "invoice.v1", "amount": 9.9, "date": "2026-09-27", "merchant": "店"}}}}},
+          "expect": {
+            "payload.note": {"contains": "已更新"},
+            "payload.item.title": "新标题",
+            "payload.item.tags": ["mcp"],
+            "payload.item.machine_json.schema": "invoice.v1"
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "read.update.schema_invalid",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「update_item：非法 machine_json / 编辑锁 拒绝」前半 + e3-mcp-face §3.1（ActionException→-32602）",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 2, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${a.id}", "patch": {"machine_json": {"schema": "unknown.v1"}}}}},
+          "expect": {"error.code": -32602}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.update.edit_locked.unlock",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「update_item：非法 machine_json / 编辑锁 拒绝；unlock_edit 后可写」后半",
+      "seed": [
+        {"op": "item", "as": "locked", "fields": {"item_type": "note", "source_type": "note", "raw_content": "合并链", "collect_mode": "merge", "edit_locked": true, "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 3, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${locked.id}", "patch": {"title": "偷改"}}}},
+          "expect": {"error.data.code": "edit_locked", "error.data.hint": {"contains": "unlock_edit"}}
+        },
+        {
+          "call": {"id": 4, "method": "tools/call", "params": {"name": "unlock_edit", "arguments": {"id": "${locked.id}"}}},
+          "expect": {"payload.item.edit_locked": false}
+        },
+        {
+          "call": {"id": 5, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${locked.id}", "patch": {"title": "解锁后改"}}}},
+          "expect": {"payload.note": {"contains": "已更新"}}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.delete.reprocess",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「delete_item 软删除 + reprocess_item 重新入队」",
+      "seed": [
+        {"op": "item", "as": "d", "fields": {"item_type": "note", "source_type": "note", "raw_content": "待删", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "item", "as": "r", "fields": {"item_type": "url", "source_type": "url", "raw_content": "https://a.b/c", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "repo_update", "item": "r", "fields": {"is_processed": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 6, "method": "tools/call", "params": {"name": "delete_item", "arguments": {"id": "${d.id}"}}},
+          "expect": {"payload.item.is_deleted": true}
+        },
+        {
+          "call": {"id": 7, "method": "tools/call", "params": {"name": "reprocess_item", "arguments": {"id": "${r.id}"}}},
+          "expect": {"payload.item": {"exists": true}}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": [null]}}
+      ],
+      "post_note": "reprocess 入队 task_action=null（2026-10-09 串联式单任务收敛，源断言 tasks.first['task_action'] isNull）"
+    },
+    {
+      "vector_id": "read.set_vault.isolation",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「set_vault：MCP 可移入；移出被拒绝；移入后对 MCP 不可见」",
+      "seed": [
+        {"op": "item", "as": "v", "fields": {"item_type": "note", "source_type": "note", "raw_content": "私密", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 8, "method": "tools/call", "params": {"name": "set_vault", "arguments": {"id": "${v.id}", "on": true}}},
+          "expect": {"payload.note": {"contains": "已移入"}}
+        },
+        {
+          "call": {"id": 9, "method": "tools/call", "params": {"name": "set_vault", "arguments": {"id": "${v.id}", "on": false}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 10, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${v.id}"}}},
+          "expect": {"error.code": -32602, "error.message": {"contains": "不存在"}}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.query_machine.filter",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「query_machine_data：仅返回带机器态的条目，Vault 不可见」",
+      "seed": [
+        {"op": "item", "as": "plain", "fields": {"item_type": "note", "source_type": "note", "raw_content": "无机器态", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "item", "as": "inv", "fields": {"item_type": "image", "source_type": "image", "raw_content": "发票", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}},
+        {"op": "update_item_cmd", "item": "inv", "fields": {"machine_json": {"schema": "invoice.v1", "amount": 1, "date": "2026-09-27", "merchant": "m"}}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 11, "method": "tools/call", "params": {"name": "query_machine_data", "arguments": {"type": "image"}}},
+          "expect": {"payload.total": 1, "payload.items[0].machine_json.schema": "invoice.v1"}
+        },
+        {"seed": [{"op": "vault_cmd", "item": "inv"}]},
+        {
+          "call": {"id": 12, "method": "tools/call", "params": {"name": "query_machine_data", "arguments": {}}},
+          "expect": {"payload.total": 0}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.timeline.context",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「get_timeline_context：返回当日收集，health/events 恒空」",
+      "seed": [
+        {"op": "item", "as": "today", "fields": {"item_type": "note", "source_type": "note", "raw_content": "今天的一条", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": "$TODAY_MS"}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 13, "method": "tools/call", "params": {"name": "get_timeline_context", "arguments": {"date": "$TODAY"}}},
+          "expect": {
+            "payload.date": "$TODAY",
+            "payload.health": null,
+            "payload.events": {"length": 0},
+            "payload.ingested_items": {"length": 1},
+            "payload.ingested_items[0].preview": {"contains": "今天的一条"}
+          }
+        },
+        {
+          "call": {"id": 14, "method": "tools/call", "params": {"name": "get_timeline_context", "arguments": {"date": "2026/09/27"}}},
+          "expect": {"error.code": -32602}
+        }
+      ],
+      "post_note": "$TODAY/$TODAY_MS = runner 注入的当日日期（本机时区 YYYY-MM-DD）与当日毫秒——禁真实时钟直取的测试注入口"
+    },
+    {
+      "vector_id": "read.job_status.dual",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「get_job_status / list_jobs：job_id 与条目 id 双入口；失败原因可见」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "内容", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "translate", "as": "t1"},
+        {"op": "finish_task", "task": "t1", "status": "failed", "note": "无可用翻译引擎"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 15, "method": "tools/call", "params": {"name": "get_job_status", "arguments": {"job_id": "${t1}"}}},
+          "expect": {"payload.found": true, "payload.job_id": "${t1}", "payload.status": "failed", "payload.note": "无可用翻译引擎"}
+        },
+        {
+          "call": {"id": 16, "method": "tools/call", "params": {"name": "get_job_status", "arguments": {"id": "${a.id}"}}},
+          "expect": {"payload.found": true, "payload.job_id": "${t1}"}
+        },
+        {
+          "call": {"id": 17, "method": "tools/call", "params": {"name": "list_jobs", "arguments": {}}},
+          "expect": {"payload.count": 1, "payload.jobs[0].job_id": "${t1}"}
+        },
+        {
+          "call": {"id": 18, "method": "tools/call", "params": {"name": "get_job_status", "arguments": {}}},
+          "expect": {"error.code": -32602}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.job_status.vault",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「get_job_status：Vault 条目任务不可见（隐私隔离延伸到任务查询）」",
+      "seed": [
+        {"op": "item", "as": "secret", "fields": {"item_type": "note", "source_type": "note", "raw_content": "私密", "collect_mode": "scatter", "is_vault": true, "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "secret", "action": "translate", "as": "st"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 19, "method": "tools/call", "params": {"name": "get_job_status", "arguments": {"id": "${secret.id}"}}},
+          "expect": {"payload.found": false}
+        },
+        {
+          "call": {"id": 20, "method": "tools/call", "params": {"name": "get_job_status", "arguments": {"job_id": "${st}"}}},
+          "expect": {"payload.found": false}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.get_item.last_task",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「get_item 回传最近任务原因（错误可感知，人与 AI 同读一份文字）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "内容", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "translate", "as": "t1"},
+        {"op": "finish_task", "task": "t1", "status": "failed", "note": "无可用翻译引擎（语言包未就绪）"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 21, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${a.id}"}}},
+          "expect": {
+            "payload.last_task.status": "failed",
+            "payload.last_task.note": "无可用翻译引擎（语言包未就绪）"
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "read.get_item.summary_stale",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「get_item 回传 R1 URL 摘要（summary 字段契约）」",
+      "seed": [
+        {"op": "item", "as": "u", "fields": {"item_type": "url", "source_type": "url", "raw_content": "https://example.com/a", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "apply_ai_result_cmd", "item": "u", "result": {"human_md": "正文", "summary_md": "TL;DR：一句话摘要", "tags": ["科技"]}},
+        {"op": "update_item_cmd", "item": "u", "fields": {"human_md": "用户改过的正文"}},
+        {"op": "item", "as": "bare", "fields": {"item_type": "note", "source_type": "note", "raw_content": "r", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 22, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${u.id}"}}},
+          "expect": {"payload.summary": "TL;DR：一句话摘要", "payload.summary_stale": true}
+        },
+        {
+          "call": {"id": 23, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${bare.id}"}}},
+          "expect": {"payload.summary": {"exists": false}}
+        }
+      ],
+      "post_note": "源断言分两段：刚产出 summary_stale=false；human_md 编辑后变 true——种子已含编辑步，故向量钉末态 true 与 bare 缺键"
+    },
+    {
+      "vector_id": "read.get_item.subtitles",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「get_item：已转写条目内联字幕产物（SRT/VTT 与译文文件）」",
+      "seed": [
+        {"op": "item", "as": "vid", "fields": {"item_type": "video", "source_type": "video", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "save_subtitle", "item": "vid", "cues": [{"start": 168.382, "duration": 0.322, "text": "好的好"}], "mode": "separate", "target_lang": "zh"},
+        {"op": "item", "as": "plain", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 24, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${vid.id}"}}},
+          "expect": {
+            "payload.subtitles": {"length": 4},
+            "payload.subtitles[0].content": {"containsAll": ["00:02:48,382 --> 00:02:48,704", "好的好"]}
+          }
+        },
+        {
+          "call": {"id": 25, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${plain.id}"}}},
+          "expect": {"payload.subtitles": {"exists": false}}
+        }
+      ],
+      "post_note": "separate 模式实然 4 文件（srt/vtt 主 + {itemId}.{lang}.srt/.vtt，SubtitleStorePort.save 镜像 Dart）；文件名排序 [0]={itemId}.srt（lang 缺省，原文 cue）——content 含时间轴与原文两断言（源测试 srt 断言镜像）"
+    },
+    {
+      "vector_id": "read.get_item.block_fields",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「get_item：块产物与活跃块任务走两个兄弟字段（产物是数据、任务是进度）」",
+      "seed": [
+        {"op": "item", "as": "n", "fields": {"item_type": "note", "source_type": "note", "human_md": "前言\n\n![封面](local://shares/a.jpg)\n\n[录音](local://shares/a.m4a)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "ai_process": true, "created_at": 1}},
+        {"op": "block_artifact", "item": "n", "block_key": "local://shares/a.m4a", "kind": "transcript", "text": "你好世界"},
+        {"op": "enqueue_task", "item": "n", "action": "block_transcribe:local://shares/a.m4a", "as": "bt"},
+        {"op": "enqueue_task", "item": "n", "action": "block_ocr:local://shares/a.jpg", "as": "stale"},
+        {"op": "finish_task", "task": "stale", "status": "completed"},
+        {"op": "item", "as": "p", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 26, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${n.id}"}}},
+          "expect": {
+            "payload.block_artifacts": {"length": 1},
+            "payload.block_artifacts[0].block_key": "local://shares/a.m4a",
+            "payload.block_artifacts[0].kind": "transcript",
+            "payload.block_artifacts[0].text_size": 4,
+            "payload.block_artifacts[0].text": {"exists": false},
+            "payload.block_tasks": {"length": 1},
+            "payload.block_tasks[0].job_id": "${bt}",
+            "payload.block_tasks[0].action": "block_transcribe",
+            "payload.block_tasks[0].block_key": "local://shares/a.m4a",
+            "payload.block_tasks[0].status": "pending"
+          }
+        },
+        {
+          "call": {"id": 27, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${p.id}"}}},
+          "expect": {"payload.block_artifacts": {"exists": false}, "payload.block_tasks": {"exists": false}}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.resources.list_read",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「resources：list 暴露 ai_visible 条目，read 返回正文；不可见/未知/非法 URI 拒绝」",
+      "seed": [
+        {"op": "item", "as": "vis", "fields": {"item_type": "note", "source_type": "note", "raw_content": "resources 契约测试正文", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}},
+        {"op": "item", "as": "hid", "fields": {"item_type": "note", "source_type": "note", "raw_content": "AI 不可见条目", "collect_mode": "scatter", "ai_visible": false, "created_at": 2}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "resources/list"},
+          "expect": {"result.resources": {"containsUri": "goodshare://items/${vis.id}"}}
+        },
+        {
+          "call": {"id": 2, "method": "resources/read", "params": {"uri": "goodshare://items/${vis.id}"}},
+          "expect": {"result.contents[0].mimeType": "text/plain", "result.contents[0].text": {"contains": "resources 契约测试正文"}}
+        },
+        {
+          "call": {"id": 3, "method": "resources/read", "params": {"uri": "other://x"}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 4, "method": "resources/read", "params": {"uri": "goodshare://items/nope"}},
+          "expect": {"error.code": -32602}
+        }
+      ],
+      "post_note": "hid 不可见断言=uris 不含其 uri（runner 对 containsUri 反向校验）；matcher containsUri 为数组含字符串元素"
+    },
+    {
+      "vector_id": "read.resources.subscribe",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「M3 订阅：subscribe 后条目变更推送 updated；退订即停；非法 URI 拒绝」",
+      "seed": [],
+      "steps": [
+        {"call": {"id": 1, "method": "resources/subscribe", "params": {"uri": "goodshare://items"}}},
+        {"seed_item": {"item_type": "note", "source_type": "note", "raw_content": "订阅推送测试条目", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}},
+        {
+          "event_wait": {"method": "notifications/resources/updated"},
+          "expect": {"params.uri": {"contains": "goodshare://items/"}}
+        },
+        {"call": {"id": 2, "method": "resources/unsubscribe", "params": {"uri": "goodshare://items"}}},
+        {"seed_item": {"item_type": "note", "source_type": "note", "raw_content": "退订后不应推送", "collect_mode": "scatter", "ai_visible": true, "created_at": 2}},
+        {"event_expect_silence": {"ms": 500}},
+        {
+          "call": {"id": 3, "method": "resources/subscribe", "params": {"uri": "goodshare://other/1"}},
+          "expect": {"error.code": -32602}
+        }
+      ]
+    },
+    {
+      "vector_id": "read.prompts.list_get",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「prompts：list 带 CoW 版本元数据，get 渲染占位符，缺参/未知 -32602」",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "prompts/list"},
+          "expect": {"result.prompts": {"containsName": "item_digest"}}
+        },
+        {
+          "call": {"id": 2, "method": "prompts/get", "params": {"name": "item_digest", "arguments": {"id": "abc-123"}}},
+          "expect": {"result.messages[0].content.text": {"contains": "abc-123", "notContains": "{id}"}}
+        },
+        {
+          "call": {"id": 3, "method": "prompts/get", "params": {"name": "item_digest", "arguments": {}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 4, "method": "prompts/get", "params": {"name": "nope"}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 5, "method": "prompts/get", "params": {"name": "item_digest"}},
+          "expect": {"result.messages[0].content.text": {"contains": "{id}"}}
+        }
+      ]
+    }
+  ]
+}

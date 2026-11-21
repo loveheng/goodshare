@@ -1,0 +1,177 @@
+{
+  "vectors": [
+    {
+      "vector_id": "protocol.initialize.echo",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「initialize 握手：版本回显与回退」+ e3-mcp-face §2",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+          "expect": {"result.protocolVersion": "2025-03-26"}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.initialize.fallback",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「initialize 握手：版本回显与回退」",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 2, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}},
+          "expect": {"result.protocolVersion": "2025-06-18"}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.initialize.caps",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「M2.5/M3 接缝：initialize capabilities 声明…」",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+          "expect": {
+            "result.capabilities.prompts": {"exists": true},
+            "result.capabilities.resources.subscribe": true,
+            "result.capabilities.sampling": {"exists": true}
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.initialize.serverinfo",
+      "kind": "dispatch",
+      "source": "e3-mcp-face §2（人工过目 2026-11-21）",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 3, "method": "initialize", "params": {}},
+          "expect": {
+            "result.serverInfo.name": "goodshare",
+            "result.serverInfo.version": "1.0.0",
+            "result.instructions": {"contains": "拾贝"}
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.ping.empty",
+      "kind": "dispatch",
+      "source": "e3-mcp-face §2 + test/mcp_server_test.dart「token 鉴权」（放行路径）",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 4, "method": "ping", "params": {}},
+          "expect": {"error": {"exists": false}, "result": {"exists": true}}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.notification.ack",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「通知返回 202…」（HTTP 202）+ e3-mcp-face §2（Binder 空 ack 形状）",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": null, "method": "notifications/initialized"},
+          "expect": {"id": null, "result": {"exists": true}, "error": {"exists": false}}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.parse.error",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「坏 JSON → 400/-32700…」+ e3-mcp-face §2",
+      "seed": [],
+      "steps": [
+        {
+          "raw": "{oops",
+          "expect": {"error.code": -32700, "id": null}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.unknown.method",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「坏 JSON → 400/-32700，未知方法 → -32601」",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 3, "method": "no/such/method"},
+          "expect": {"error.code": -32601}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.missing.method",
+      "kind": "dispatch",
+      "source": "e3-mcp-face §2（缺 method → -32600）",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 9},
+          "expect": {"error.code": -32600}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.batch.array.rejected",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「通知返回 202…」前置 + e3-mcp-face §2（2025-06-18 移除 batch）",
+      "seed": [],
+      "steps": [
+        {
+          "raw": "[{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}]",
+          "expect": {"error.code": -32600, "error.message": {"contains": "仅支持单条"}}
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.task_queued.frame",
+      "kind": "binder",
+      "source": "test/mcp_server_test.dart「§3.12 task_queued 帧形：…无 id、params 为空」",
+      "seed": [],
+      "steps": [
+        {"notify_task_queued": true},
+        {
+          "event_wait": {"method": "notifications/x-goodshare/task_queued"},
+          "expect": {
+            "id": {"exists": false},
+            "params": {"length": 0}
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "protocol.async.placeholder",
+      "kind": "binder",
+      "source": "test/mcp_binder_test.dart「onEventEmitter 已接 → ai_suggest_tags 立即回 _async:true 占位帧」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "深圳湾晨跑十公里，配速五分半，状态不错", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 2, "method": "tools/call", "params": {"name": "ai_suggest_tags", "arguments": {"id": "${a.id}"}}},
+          "expect": {"result._async": true, "id": 2}
+        },
+        {"noop": {"ms": 50}},
+        {"event_expect_absent": {"id": 2, "no_method": true, "ms": 50}}
+      ],
+      "post_note": "占位帧返回瞬间不得已推同 id 无 method 终帧（event_expect_absent 机械断言）"
+    },
+    {
+      "vector_id": "protocol.reverse.silent",
+      "kind": "binder",
+      "source": "test/mcp_binder_test.dart「未知 id 静默忽略…」+「坏 JSON 静默忽略」",
+      "seed": [],
+      "steps": [
+        {"reverse": {"id": "srv_unknown", "result": {"role": "assistant", "content": {"type": "text", "text": "x"}}}},
+        {"reverse_raw": "not-json"},
+        {"event_expect_silence": {"ms": 100}}
+      ],
+      "post_note": "两次回程均静默 no-op：不抛异常、不产事件帧（runner 断言 event 缓冲为空）"
+    }
+  ]
+}

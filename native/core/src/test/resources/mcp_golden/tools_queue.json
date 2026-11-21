@@ -1,0 +1,216 @@
+{
+  "vectors": [
+    {
+      "vector_id": "queue.transcribe.media_gate",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「transcribe_item：音/视频入队 transcribe_audio；非媒体拒绝」",
+      "seed": [
+        {"op": "item", "as": "note", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "item", "as": "audio", "fields": {"item_type": "audio", "source_type": "audio", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "tools/call", "params": {"name": "transcribe_item", "arguments": {"id": ""}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 2, "method": "tools/call", "params": {"name": "transcribe_item", "arguments": {"id": "${note.id}"}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 3, "method": "tools/call", "params": {"name": "transcribe_item", "arguments": {"id": "${audio.id}"}}},
+          "expect": {"payload.ok": true, "payload.job_id": {"exists": true}}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["transcribe_audio"]}}
+      ]
+    },
+    {
+      "vector_id": "queue.transcribe.param_encode",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「transcribe_item：subtitle_mode/target_lang 编码进动作串；非法值拒绝」",
+      "seed": [
+        {"op": "item", "as": "video", "fields": {"item_type": "video", "source_type": "video", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "item", "as": "video2", "fields": {"item_type": "video", "source_type": "video", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 4, "method": "tools/call", "params": {"name": "transcribe_item", "arguments": {"id": "${video.id}", "subtitle_mode": "bilingual"}}},
+          "expect": {"payload.ok": true}
+        },
+        {
+          "call": {"id": 5, "method": "tools/call", "params": {"name": "transcribe_item", "arguments": {"id": "${video.id}", "subtitle_mode": "separate", "target_lang": "en"}}},
+          "expect": {"payload.ok": true}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["transcribe_audio:bilingual", "transcribe_audio:separate:en"]}},
+        {
+          "call": {"id": 6, "method": "tools/call", "params": {"name": "transcribe_item", "arguments": {"id": "${video2.id}", "subtitle_mode": "dual"}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 7, "method": "tools/call", "params": {"name": "transcribe_item", "arguments": {"id": "${video2.id}", "target_lang": "xx"}}},
+          "expect": {"error.code": -32602}
+        }
+      ]
+    },
+    {
+      "vector_id": "queue.ocr.gate",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「ocr_item：图片入队 ocr_and_extract；非图片拒绝」",
+      "seed": [
+        {"op": "item", "as": "note", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "item", "as": "img", "fields": {"item_type": "image", "source_type": "image", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 8, "method": "tools/call", "params": {"name": "ocr_item", "arguments": {"id": "${note.id}"}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 9, "method": "tools/call", "params": {"name": "ocr_item", "arguments": {"id": "${img.id}"}}},
+          "expect": {"payload.ok": true}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["ocr_and_extract"]}}
+      ]
+    },
+    {
+      "vector_id": "queue.barcode.analyze.gate",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「scan_barcode_item / analyze_text_item：空 id 拒绝；happy path 入队」",
+      "seed": [
+        {"op": "item", "as": "img", "fields": {"item_type": "image", "source_type": "image", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "item", "as": "note", "fields": {"item_type": "note", "source_type": "note", "raw_content": "分析我", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 10, "method": "tools/call", "params": {"name": "scan_barcode_item", "arguments": {"id": ""}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 11, "method": "tools/call", "params": {"name": "analyze_text_item", "arguments": {"id": ""}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 12, "method": "tools/call", "params": {"name": "scan_barcode_item", "arguments": {"id": "${img.id}"}}},
+          "expect": {"payload.ok": true}
+        },
+        {
+          "call": {"id": 13, "method": "tools/call", "params": {"name": "analyze_text_item", "arguments": {"id": "${note.id}"}}},
+          "expect": {"payload.ok": true}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["scan_barcode", "analyze_text"]}}
+      ]
+    },
+    {
+      "vector_id": "queue.barcode.vault_type",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「scan_barcode_item：类型不符拒绝；Vault 条目对 AI actor 不可见」",
+      "seed": [
+        {"op": "item", "as": "note", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "item", "as": "secret", "fields": {"item_type": "image", "source_type": "image", "raw_content": "", "collect_mode": "scatter", "is_vault": true, "ai_visible": true, "ai_editable": true, "created_at": 2}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 14, "method": "tools/call", "params": {"name": "scan_barcode_item", "arguments": {"id": "${note.id}"}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 15, "method": "tools/call", "params": {"name": "scan_barcode_item", "arguments": {"id": "${secret.id}"}}},
+          "expect": {"error.code": -32602}
+        }
+      ]
+    },
+    {
+      "vector_id": "queue.block_transcribe.queued_mutex",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「block_transcribe_item：入队即返 queued，互斥与 AI 门禁不放松（§7 / §2.6）」",
+      "seed": [
+        {"op": "item", "as": "n", "fields": {"item_type": "note", "source_type": "note", "human_md": "前言\n\n[录音](local://shares/a.m4a)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "ai_process": true, "created_at": 1}},
+        {"op": "item", "as": "locked", "fields": {"item_type": "note", "source_type": "note", "human_md": "前言\n\n[录音](local://shares/a.m4a)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "ai_process": false, "created_at": 2}},
+        {"op": "item", "as": "imgn", "fields": {"item_type": "note", "source_type": "note", "human_md": "![封面](local://shares/a.jpg)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "ai_process": true, "created_at": 3}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 16, "method": "tools/call", "params": {"name": "block_transcribe_item", "arguments": {"id": "${n.id}", "block_key": "local://shares/a.m4a", "subtitle_mode": "bilingual", "target_lang": "en"}}},
+          "expect": {"payload.status": "queued", "payload.task_id": {"exists": true}, "payload.message": {"contains": "block_artifacts"}}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["block_transcribe:local://shares/a.m4a|bilingual|en"]}},
+        {
+          "call": {"id": 17, "method": "tools/call", "params": {"name": "block_transcribe_item", "arguments": {"id": "${n.id}", "block_key": "local://shares/a.m4a"}}},
+          "expect": {"error.data.code": "invalid_request", "error.data.hint": {"contains": "不重复入队"}}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["block_transcribe:local://shares/a.m4a|bilingual|en"]}},
+        {
+          "call": {"id": 18, "method": "tools/call", "params": {"name": "block_transcribe_item", "arguments": {"id": "${locked.id}", "block_key": "local://shares/a.m4a"}}},
+          "expect": {"payload.status": "queued"}
+        },
+        {
+          "call": {"id": 19, "method": "tools/call", "params": {"name": "block_transcribe_item", "arguments": {"id": "${imgn.id}", "block_key": "local://shares/a.jpg"}}},
+          "expect": {"error.code": -32602}
+        }
+      ],
+      "post_note": "门禁已移除（2026-10-05 拍板）：ai_process=false 仍入队——第 18 步 queued 即钉此实然；步 17 后队列仍 1 条（互斥拒绝不入队）"
+    },
+    {
+      "vector_id": "queue.block_ocr_extract.gate",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「block_ocr_item / block_extract_audio_item：入队即返 queued，块类型校验不放松」",
+      "seed": [
+        {"op": "item", "as": "imgn", "fields": {"item_type": "note", "source_type": "note", "human_md": "![封面](local://shares/a.jpg)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "ai_process": true, "created_at": 1}},
+        {"op": "item", "as": "vidn", "fields": {"item_type": "note", "source_type": "note", "human_md": "[视频](local://shares/a.mp4)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "ai_process": true, "created_at": 2}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 20, "method": "tools/call", "params": {"name": "block_ocr_item", "arguments": {"id": "${imgn.id}", "block_key": "local://shares/a.jpg"}}},
+          "expect": {"payload.status": "queued", "payload.task_id": {"exists": true}}
+        },
+        {
+          "call": {"id": 21, "method": "tools/call", "params": {"name": "block_extract_audio_item", "arguments": {"id": "${vidn.id}", "block_key": "local://shares/a.mp4"}}},
+          "expect": {"payload.status": "queued"}
+        },
+        {
+          "call": {"id": 22, "method": "tools/call", "params": {"name": "block_extract_audio_item", "arguments": {"id": "${imgn.id}", "block_key": "local://shares/a.jpg"}}},
+          "expect": {"error.code": -32602}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["block_ocr:local://shares/a.jpg", "block_extract_audio:local://shares/a.mp4"]}}
+      ]
+    },
+    {
+      "vector_id": "queue.block_translate_summarize.source_gate",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「block_translate_item / block_summarize_item：缺源产物拒绝，有源才入队」",
+      "seed": [
+        {"op": "item", "as": "n", "fields": {"item_type": "note", "source_type": "note", "human_md": "前言\n\n[录音](local://shares/a.m4a)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "ai_process": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 23, "method": "tools/call", "params": {"name": "block_translate_item", "arguments": {"id": "${n.id}", "block_key": "local://shares/a.m4a", "source_kind": "transcript", "target_lang": "en"}}},
+          "expect": {"error.data.hint": {"contains": "转写"}}
+        },
+        {
+          "call": {"id": 24, "method": "tools/call", "params": {"name": "block_summarize_item", "arguments": {"id": "${n.id}", "block_key": "local://shares/a.m4a"}}},
+          "expect": {"error.code": -32602}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": []}},
+        {"seed": [{"op": "block_artifact", "item": "n", "block_key": "local://shares/a.m4a", "kind": "transcript", "text": "你好世界"}]},
+        {
+          "call": {"id": 25, "method": "tools/call", "params": {"name": "block_translate_item", "arguments": {"id": "${n.id}", "block_key": "local://shares/a.m4a", "source_kind": "transcript", "target_lang": "en"}}},
+          "expect": {"payload.status": "queued"}
+        },
+        {
+          "call": {"id": 26, "method": "tools/call", "params": {"name": "block_summarize_item", "arguments": {"id": "${n.id}", "block_key": "local://shares/a.m4a"}}},
+          "expect": {"payload.status": "queued"}
+        },
+        {"assert": {"kind": "pending_task_actions", "expect": ["block_translate:local://shares/a.m4a|en|transcript"]}},
+        {
+          "call": {"id": 27, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {"payload.task_action": "block_summarize:local://shares/a.m4a"}
+        },
+        {
+          "call": {"id": 28, "method": "tools/call", "params": {"name": "block_summarize_item", "arguments": {"id": "${n.id}", "block_key": "local://shares/a.m4a"}}},
+          "expect": {"error.code": -32602}
+        }
+      ],
+      "post_note": "镜像序=源测试：缺源两连拒（translate hint contains 转写 / summarize error）且不入队 → 补源后双 queued → block_summarize 为远程任务不进 pendingTasks（占位守卫）只经 claim 认领 → processing 态互斥再拒"
+    }
+  ]
+}

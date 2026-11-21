@@ -1,0 +1,172 @@
+{
+  "vectors": [
+    {
+      "vector_id": "boundary.query_machine.pagination_quirk",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §7-3 怪点（人工确认 2026-11-21 同意默认）：先取页后过滤，total=本页内命中数",
+      "seed": [
+        {"op": "item", "as": "a1", "fields": {"item_type": "image", "source_type": "image", "raw_content": "发票一", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}},
+        {"op": "update_item_cmd", "item": "a1", "fields": {"machine_json": {"schema": "invoice.v1", "amount": 1, "date": "2026-09-27", "merchant": "m1"}}},
+        {"op": "item", "as": "a2", "fields": {"item_type": "note", "source_type": "note", "raw_content": "无机器态", "collect_mode": "scatter", "ai_visible": true, "created_at": 2}},
+        {"op": "item", "as": "a3", "fields": {"item_type": "image", "source_type": "image", "raw_content": "发票二", "collect_mode": "scatter", "ai_visible": true, "created_at": 3}},
+        {"op": "update_item_cmd", "item": "a3", "fields": {"machine_json": {"schema": "invoice.v1", "amount": 2, "date": "2026-09-27", "merchant": "m2"}}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "tools/call", "params": {"name": "query_machine_data", "arguments": {"limit": 2}}},
+          "expect": {
+            "payload.total": 1,
+            "payload.items": {"length": 1},
+            "payload.items[0].machine_json.schema": "invoice.v1"
+          }
+        }
+      ],
+      "post_note": "时间倒序页 = [a3, a2]，页内过滤后仅 a3 → total=1（非全局 2）——怪点照录钉死，禁「合理化」为全局计数"
+    },
+    {
+      "vector_id": "boundary.append_segment.window_expired",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §3.1（超窗改用 add_item；人工确认 2026-11-21）",
+      "seed": [
+        {"op": "item", "as": "chain", "fields": {"item_type": "note", "source_type": "note", "raw_content": "首段", "collect_mode": "merge", "edit_locked": true, "ai_visible": true, "ai_editable": true, "created_at": "$STALE_MS"}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 2, "method": "tools/call", "params": {"name": "append_segment", "arguments": {"id": "${chain.id}", "text": "超窗段"}}},
+          "expect": {"error.code": -32602}
+        }
+      ],
+      "post_note": "$STALE_MS = 当前时刻 - 6 分钟（越 5 分钟合并窗）；拒绝语义在动作层"
+    },
+    {
+      "vector_id": "boundary.get_item.large_image_resource_link",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §3.1（图>512KB → resource_link mcp-blob，严禁 $ref://；人工确认 2026-11-21）",
+      "seed": [
+        {"op": "tmp_file", "as": "f", "bytes": 525312, "ext": "jpg"},
+        {"op": "item", "as": "img", "fields": {"item_type": "image", "source_type": "image", "raw_content": "", "raw_file_path": "${f.path}", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 3, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${img.id}"}}},
+          "expect": {
+            "result.content[1].type": "resource_link",
+            "result.content[1].uri": {"contains": "mcp-blob://com.zzh.goodshare/"}
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "boundary.get_item.subtitle_size_cap",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §3.1（字幕>256KB 只报 size 不内联 content；人工确认 2026-11-21）",
+      "seed": [
+        {"op": "item", "as": "vid", "fields": {"item_type": "video", "source_type": "video", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}},
+        {"op": "save_subtitle", "item": "vid", "cues": [{"start": 0, "duration": 1, "text": {"gen": "utf8", "chars": 262144}}], "mode": "sourceOnly"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 4, "method": "tools/call", "params": {"name": "get_item", "arguments": {"id": "${vid.id}"}}},
+          "expect": {
+            "payload.subtitles": {"length": 2},
+            "payload.subtitles[0].content": {"exists": false},
+            "payload.subtitles[0].size": {"exists": true}
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "boundary.resources.read.truncate",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §6（resources/read >512KB UTF-8 安全截断+尾注；人工确认 2026-11-21）",
+      "seed": [
+        {"op": "item", "as": "big", "fields": {"item_type": "note", "source_type": "note", "raw_content": {"gen": "utf8", "bytes": 530000}, "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 5, "method": "resources/read", "params": {"uri": "goodshare://items/${big.id}"}},
+          "expect": {"result.contents[0].text": {"contains": "已截断，全文请用 get_item 读取"}}
+        }
+      ]
+    },
+    {
+      "vector_id": "boundary.claim.not_found",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §3.6（条目不可见 → not_found 保持 processing 防孤儿白等；人工确认 2026-11-21）",
+      "seed": [
+        {"op": "item", "as": "gone", "fields": {"item_type": "note", "source_type": "note", "raw_content": "正文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "gone", "action": "llm_summarize", "as": "t1"},
+        {"op": "vault_cmd", "item": "gone"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 6, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {
+            "payload.status": "not_found",
+            "payload.task_id": "${t1}",
+            "payload.note": {"contains": "apply_ai_result"}
+          }
+        },
+        {"assert": {"kind": "task_status", "task": "t1", "expect": "processing"}}
+      ],
+      "post_note": "不丢任务：保持 processing 由宿主 apply failed 收尾，避免孤儿 processing 白等 30s 僵尸回收"
+    },
+    {
+      "vector_id": "boundary.summarize_now.truncate_4000",
+      "kind": "binder",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §3.7（AiSamplingProxy 4000 字符硬截断带注记，禁静默；人工确认 2026-11-21）",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": {"gen": "utf8", "bytes": 5000}, "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 100, "method": "tools/call", "params": {"name": "ai_summarize_now", "arguments": {"id": "${a.id}"}}},
+          "expect": {"result._async": true}
+        },
+        {
+          "event_wait": {"method": "sampling/createMessage"},
+          "expect": {
+            "params.messages[0].content.text": {"contains": "原文超长，以下仅为前 4000 字", "maxLen": 4100}
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "boundary.subscribe.trailing_slash",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "e3-mcp-face §6（订阅 URI 合法形推得：id 含 / 或空一律非法；人工确认 2026-11-21）",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 7, "method": "resources/subscribe", "params": {"uri": "goodshare://items/"}},
+          "expect": {"error.code": -32602}
+        }
+      ]
+    },
+    {
+      "vector_id": "boundary.batch.delete_forever.gate",
+      "kind": "dispatch",
+      "kind_of_vector": "boundary-confirmed",
+      "source": "T3.2 裁决 A（2026-11-21 拍板「照实然镜像」）+ 实现期实然修正：fromJson 收 delete_forever 但动作层门禁 delete_forever 仅 ui（ItemActionHandler.gate，T3.4 向量首跑实证）——MCP 实然无永删权限，delete_item 描述「MCP 无此权限」为真；照实然钉拒绝语义",
+      "seed": [
+        {"op": "item", "as": "victim", "fields": {"item_type": "note", "source_type": "note", "raw_content": "永删尝试", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 8, "method": "tools/call", "params": {"name": "batch_items", "arguments": {"commands": [{"op": "delete_forever", "id": "${victim.id}"}]}}},
+          "expect": {"error.code": -32602, "error.data.code": "forbidden"}
+        },
+        {"assert": {"kind": "item_field", "item": "victim", "field": "title", "expect": null}}
+      ],
+      "post_note": "实然三层防线：单条走 execute 但门禁拒（ai≠ui）；多条混入 executeAll 直接拒 invalid_request——向量钉门禁层。条目仍存在（title=null 为字面 null 匹配）"
+    }
+  ]
+}

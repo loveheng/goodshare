@@ -2,8 +2,8 @@
 dev-loop: lessons
 format: v1
 epic: global
-total-merged: 5
-last-merge: 2026-11-06
+total-merged: 7
+last-merge: 2026-11-21
 ---
 
 # lessons
@@ -19,6 +19,8 @@ last-merge: 2026-11-06
 release 构建 R8 报 missing class（ML Kit 脚本识别器） ➔ google_mlkit_text_recognition 仅自带 latin 脚本依赖 ➔ 所需脚本（中文）在 app 级 build.gradle.kts 引入 GMS 依赖，未用脚本在 proguard-rules.pro dontwarn (Ref: goodshare)
 
 本机 flutter build 报 NDK LicenceNotAcceptedException（指向 /usr/lib/android-sdk） ➔ android/local.properties 的 sdk.dir 残留系统 SDK 路径而非 ~/android-sdk ➔ 构建类故障先查 local.properties 的 sdk.dir 与 ANDROID_HOME 指向，别先怀疑项目配置 (Ref: goodshare)
+
+safe-patcher 语法预检对 .mjs ESM 文件恒误报（内容经 stdin 喂 node 无模块上下文，import 直接 SyntaxError） ➔ 预检管道把文件内容当 CJS stdin 脚本，模块上下文丢失是工具缺陷非内容缺陷 ➔ 先 `node --check` 验文件本体，通过即降级直写（不算绕过预检——失败零写入契约仍守住：预检失败时 safe-patcher 未落盘旧文件完好）；同类工具坑先验文件级编译器再定责 (源: native-rewrite T3.8)
 
 Flutter 构建注入类避坑规则（abiFilters 与 AGP splits 并存冲突、FlutterPlugin 强注入全 ABI 须 disable-abi-filtering、报错 Where 行号只是配置链第一现场）已固化为事实源 skill ➔ Ref: .agents/skills/goodshare-workflow/SKILL.md「ABI 约束」 (Ref: media-native)
 
@@ -50,6 +52,10 @@ CI 上清理类测试随机挂（本地恒绿，45过2挂） ➔ purgeDeleted �
 
 widget 测试接入持久化后三坑：①跨用例泄漏（FFI 内存库全进程共享，上一用例 dispose flush 的草稿被下一用例恢复）；②fake async 区裸 await 真实 IO（sqflite FFI）永久死锁；③pkill 测试进程误伤 pub 解析+pdfium 下载重试，制造「挂起」假象 ➔ 持久化依赖注入（InMemoryDraftStore）让测试与 sqflite 彻底解耦，测试端清场 hack 能免则免；真实 IO 在 widget 测试必经 runAsync；超时杀进程前先查后台残留进程与网络重试循环 (Ref: goodshare)
 
+跑 `flutter test integration_test/*.dart -d <device>` 后真机 App 数据全清（模型资产/池 WAL/SharedPreferences 全没——host 侧 asset_probe 取证 modelsDirExists=false，on_device_analyze 从宿主未连入漂移到 no_target_model） ➔ flutter tool 对 integration_test 的 Android 装机走 uninstall+install（非 install -r），数据目录随卸载清零；表象与宿主未连入/未信任混同误导定位 ➔ 跑 integration e2e 后必须重建正式入口并预期数据清零（涉及模型资产的真机验证在 e2e 后重导入）；真机状态取证用桥只读 action（pool_dump/asset_probe）替代日志反推 (Ref: goodhub-local-plugin)
+
+引擎装载 GPU backend 稳定失败 Input tensor not found（同文件昨天能跑今天不能——文件完整性对账 complete:true 排除截断，一度误判源文件损坏） ➔ integration test 装机清零同时删了两族运行库；litertlm 模型的 NPU 档运行库缺位 → Runner 静默 fallback GPU → 该模型 GPU delegate 输入签名不兼容即报 tensor not found——运行库缺位的 fallback 失败伪装成模型损坏 ➔ 设置页装回 LiteRT-LM NPU 运行库（litertlm-npu-install，65MB 级下载件）即愈（NPU 档 112ms TTFT）；排查顺序 = 先 asset_probe 对账文件 → 再查运行库安装态（两族运行库是数据目录内的下载件，随数据清零消失） (Ref: goodhub-local-plugin)
+
 ## parser
 
 往多分支解析正则中间插入新分支后，其后所有捕获分组号整体位移，handler 按旧号取组静默错位（链接被判成下划线） ➔ 分支与分组号必须同轮成对改；既有 serialize 往返测试兜住——解析类改动必须带往返幂等测试 (Ref: goodshare)
@@ -72,6 +78,8 @@ AI 回写无条件写 human_md=产出，而占位实现/超时兜底把产出填
 
 PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .first 崩 Bad state ➔ ffi 实现对部分 PRAGMA 的返回形态与 Android sqflite 不一致（实证：sqlite_version 空、schema_version/user_version 正常） ➔ 跨实现的 DB 元信息读取优先用标准 SQL（SELECT sqlite_version()）；应用级 schema 版本读 user_version（openDatabase version: 维护），schema_version 是 SQLite 内部 DDL cookie 语义不同 (Ref: goodshare)
 
+带赋值 PRAGMA（busy_timeout/journal_mode）走 FrameworkStatement.execute→db.execSQL 被拒（SQLiteException code 0 SQLITE_OK「Queries can be performed using query or rawQuery only」） ➔ 带赋值 PRAGMA 返回结果行，Android framework execSQL 拒结果集语句——JDBC 抽象无此限制，sqflite/Dart 侧语义不可直译（GoodshareSchema.onOpen 的 Dart 注释早有告诫未被适配层承接） ➔ FrameworkStatement.execute/executeUpdate 对 PRAGMA 前缀路由 rawQuery+moveToFirst（懒执行触发，shiguang AndroidSqlStore 同款）；回归 = McpBinderSmokeTest.binderSmoke（撤 PRAGMA 路由即红） (Ref: native-rewrite)
+
 ## ui/转盘
 
 格式转盘行内置灰不生效：手势路径读 kDialCategories 常量表 disabled 位（恒 false）而非组件入参 inlineDisabled ➔ 静态数据表只放结构常量，随运行态变化的开关真值必须取自组件入参/状态；几何命中测试精确边界断言（恰 r=44/恰 -150°）经双精度 atan2/sqrt 往返必抖动 ➔ 边界语义用旁值双探针 (Ref: misc)
@@ -80,11 +88,12 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 
 ## 待归并（inbox）
 
-- [on-device-engine] 引擎装载 GPU backend 稳定失败 Input tensor not found（同文件昨天能跑今天不能——文件完整性对账 complete:true 排除截断，一度误判源文件损坏） ➔ 数据清零（integration test 装机）同时删了两族运行库；litertlm 模型的 NPU 档运行库缺位 → Runner 静默 fallback GPU → 该模型 GPU delegate 输入签名不兼容即报 tensor not found——**运行库缺位的 fallback 失败伪装成模型损坏** ➔ 设置页装回 LiteRT-LM NPU 运行库（litertlm-npu-install，65MB 级下载件）即愈（NPU 档 112ms TTFT）；排查顺序 = 先 asset_probe 对账文件 → 再查运行库安装态（两族运行库是数据目录内的下载件，随数据清零消失） (Ref: goodhub-local-plugin) (Ref: goodhub-local-plugin)
+（空）
 
-- [flutter] 跑 flutter test integration_test/*.dart -d <device> 后真机 App 数据全清（模型资产/池 WAL/SharedPreferences 全没——host 侧 asset_probe 取证 modelsDirExists=false，on_device_analyze 从宿主未连入漂移到 no_target_model） ➔ flutter tool 对 integration_test 的 Android 装机走 uninstall+install（非 install -r），数据目录随卸载清零；表象与宿主未连入/未信任混同误导定位 ➔ 跑 integration e2e 后必须重建正式入口并预期数据清零（涉及模型资产的真机验证在 e2e 后重导入）；真机状态取证用桥只读 action（pool_dump/asset_probe）替代日志反推——asset_probe 即本轮补的取证面 (Ref: goodhub-local-plugin) (Ref: goodhub-local-plugin)
 
-- [e2e] 现象: 护栏已触发但验收报「version 变了，回写未被整批拒绝」 | 根因: extract_tags/summarize 入队命令本身写 is_processed=0 并递增 version，拿造条目后的旧 version 当基准会误判 | 处置: 入队后再取一次 get_item 快照作为「回写是否发生」的 version 基准，护栏路径要求 version 与入队后相同 | 回归: ai-e2e --case tags --repeat 3 3/3 护栏生效 PASS；报告 evidence.versionAtEnqueue 可核对 (Ref: ai-e2e-pilot)
+- [联调-挂载归属核对] 双包同 SERVER_ID（goodshare/拾贝逐字同源冻结常量）时 goodhub queryIntentServices 发现序不稳定——重启/包变更可翻转先位包，挂载日志只显示同 TITLE 无法归属；经宿主/网关联调取证前必须以 dumpsys ServiceRecord{c:宿主} 核对实际绑定包，仅凭 ✓挂载日志作归属断言会把证据张冠李戴 (Ref: native-rewrite) (Ref: native-rewrite)
+
+（空）
 
 ## 真机自动化（e2e）
 
@@ -95,6 +104,8 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 状态类观测一律走注入端口的结构化 JSON（stateProvider），不用控件树显隐：setState 后控件树要下一帧重建，页面栈叠加时锚点命中的可能是非栈顶实例，UI 显隐状态不是可靠观测源；UI 动作只用于触发开关类操作。回归：ai-e2e precheck 不依赖 mcp-token-value/reveal 锚点，--self-test 10/10。
 
 logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台时 am start 不重跑入口、令牌行不会重新产出（令牌每次启动轮换且只经 logcat）。发现失败须 am force-stop + am start 真冷启动自愈，并轮询 /debug/action ping 的 contextReady；MCP 令牌改从 /debug/state.app.mcpToken 结构化读取。回归：ai-e2e --precheck 在日志被冲刷后仍通过，报告无令牌泄露。
+
+造条目入队命令本身写 is_processed=0 并递增 version——护栏若拿造条目后的旧 version 当「回写是否发生」基准，会误报「version 变了，回写未被整批拒绝」。入队后再取一次 get_item 快照作为 version 基准，护栏路径要求 version 与入队后相同。回归：ai-e2e --case tags --repeat 3 3/3 护栏生效 PASS，报告 evidence.versionAtEnqueue 可核对。
 
 ## native-rewrite 前置（源：goodhub / goodTools / shiguang 迁移教训前置吸取，2026-11-21）
 
@@ -135,6 +146,8 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 【移植-语言纪律】Dart→Kotlin 语言/API 形状族 goodTools lessons §kotlin 已成表（kotlin.math 顶层函数/异常消息独立字段承载/gson 整数归一 Long/中文标识符 ${} 包裹/嵌套块注释/to 与 Elvis 优先级/JUnit 命名参禁忌/独立 Gradle 工程三坑），移植时照表执行，不逐条复述 (源: goodTools §kotlin)
 
 【agp-构建】Flutter 插件链在场过渡期，AGP「Dependency androidx.* requires compileSdk≥N」=缓存内陈旧插件硬编码低版本——根构建脚本对 library 子项目钳 compileSdk 下限 (源: shiguang android构建)
+
+【联调-挂载归属核对】双包同 SERVER_ID（goodshare/拾贝逐字同源冻结常量）时 goodhub queryIntentServices 发现序不稳定——重启/包变更可翻转先位包，挂载日志只显示同 TITLE 无法归属；经宿主/网关联调取证前必须以 dumpsys ServiceRecord{c:宿主} 核对实际绑定包，仅凭 ✓挂载日志作归属断言会把证据张冠李戴（T3.11 实录：误打 Flutter 双胞胎包 ~1h） (源: native-rewrite T3.11)
 
 
 

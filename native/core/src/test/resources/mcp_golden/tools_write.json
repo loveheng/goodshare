@@ -1,0 +1,135 @@
+{
+  "vectors": [
+    {
+      "vector_id": "write.version_conflict",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「expected_version 乐观锁：版本过期 → version_conflict，不静默覆盖」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "原文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${a.id}", "patch": {"title": "AI 改的"}}}},
+          "expect": {"payload.item.version": 1}
+        },
+        {
+          "call": {"id": 2, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${a.id}", "patch": {"title": "拿着旧版本改"}, "expected_version": 0}}},
+          "expect": {"error.data.code": "version_conflict"}
+        },
+        {"assert": {"kind": "item_field", "item": "a", "field": "title", "expect": "AI 改的"}}
+      ]
+    },
+    {
+      "vector_id": "write.append_segment.chain",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「append_segment：AI 可往合并链追加，散列条目被拒」",
+      "seed": [
+        {"op": "item", "as": "chain", "fields": {"item_type": "note", "source_type": "note", "raw_content": "首段", "collect_mode": "merge", "edit_locked": true, "ai_visible": true, "ai_editable": true, "created_at": "$NOW_MS"}},
+        {"op": "item", "as": "plain", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 3, "method": "tools/call", "params": {"name": "append_segment", "arguments": {"id": "${chain.id}", "text": "AI 追加的段", "source_app": "MCP (AI 写入)"}}},
+          "expect": {"payload.item.text": {"contains": "AI 追加的段"}}
+        },
+        {
+          "call": {"id": 4, "method": "tools/call", "params": {"name": "append_segment", "arguments": {"id": "${plain.id}", "text": "y"}}},
+          "expect": {"error.code": -32602}
+        }
+      ],
+      "post_note": "chain 用 $NOW_MS（当前时刻）满足 5 分钟合并窗口——窗口边界行为属边界向量（T3.2 候选）"
+    },
+    {
+      "vector_id": "write.batch.atomic",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「batch_items：解锁+改字+打标签 一次原子提交」",
+      "seed": [
+        {"op": "item", "as": "it", "fields": {"item_type": "note", "source_type": "note", "raw_content": "合并链", "collect_mode": "merge", "edit_locked": true, "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 5, "method": "tools/call", "params": {"name": "batch_items", "arguments": {"commands": [{"op": "unlock_edit", "id": "${it.id}"}, {"op": "update", "id": "${it.id}", "title": "批量标题", "tags": ["x"]}]}}},
+          "expect": {"payload.count": 2}
+        },
+        {"assert": {"kind": "item_field", "item": "it", "field": "title", "expect": "批量标题"}},
+        {"assert": {"kind": "item_field", "item": "it", "field": "tags", "expect": ["x"]}},
+        {"assert": {"kind": "item_field", "item": "it", "field": "edit_locked", "expect": false}}
+      ]
+    },
+    {
+      "vector_id": "write.batch.rollback",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「batch_items：中途失败整批回滚，不留半成品」",
+      "seed": [
+        {"op": "item", "as": "it", "fields": {"item_type": "note", "source_type": "note", "raw_content": "原文", "collect_mode": "merge", "edit_locked": true, "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 6, "method": "tools/call", "params": {"name": "batch_items", "arguments": {"commands": [{"op": "unlock_edit", "id": "${it.id}"}, {"op": "update", "id": "${it.id}", "title": "改了"}, {"op": "update", "id": "${it.id}", "machine_json": {"schema": "unknown.v1"}}]}}},
+          "expect": {"error.code": -32602}
+        },
+        {"assert": {"kind": "item_field", "item": "it", "field": "edit_locked", "expect": true}},
+        {"assert": {"kind": "item_field", "item": "it", "field": "title", "expect": null}}
+      ]
+    },
+    {
+      "vector_id": "write.reject.machine_readable",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「拒绝语义带机器可读 code：AI 可读懂并自我纠正」",
+      "seed": [
+        {"op": "item", "as": "locked", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "merge", "edit_locked": true, "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 7, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${locked.id}", "patch": {"title": "偷改"}}}},
+          "expect": {"error.code": -32602, "error.data.code": "edit_locked", "error.data.hint": {"contains": "unlock_edit"}}
+        }
+      ]
+    },
+    {
+      "vector_id": "write.snapshot.alignment",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「写工具返回最新条目快照（AI 上下文与数据库对齐）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "原文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 8, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${a.id}", "patch": {"title": "最新标题", "tags": ["对齐"]}}}},
+          "expect": {"payload.ok": true, "payload.item.title": "最新标题", "payload.item.tags": ["对齐"], "payload.item.edit_locked": false}
+        }
+      ]
+    },
+    {
+      "vector_id": "write.workspace.flow",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「工作区 MCP 工具：创建 → 加入条目 → 移除（与 UI 同动作层）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "x", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 9, "method": "tools/call", "params": {"name": "create_workspace", "arguments": {"name": "调研"}}},
+          "expect": {"payload.ok": true}
+        },
+        {"capture_workspace": {"as": "ws", "name": "调研"}},
+        {
+          "call": {"id": 10, "method": "tools/call", "params": {"name": "add_to_workspace", "arguments": {"workspace_id": "${ws.id}", "id": "${a.id}"}}},
+          "expect": {"payload.ok": true}
+        },
+        {"assert": {"kind": "workspace_item_count", "workspace": "ws", "expect": 1}},
+        {
+          "call": {"id": 11, "method": "tools/call", "params": {"name": "add_to_workspace", "arguments": {"workspace_id": "${ws.id}", "id": "${a.id}"}}},
+          "expect": {"payload.ok": true}
+        },
+        {"assert": {"kind": "workspace_item_count", "workspace": "ws", "expect": 1}},
+        {
+          "call": {"id": 12, "method": "tools/call", "params": {"name": "remove_from_workspace", "arguments": {"workspace_id": "${ws.id}", "id": "${a.id}"}}},
+          "expect": {"payload.ok": true}
+        },
+        {"assert": {"kind": "workspace_item_count", "workspace": "ws", "expect": 0}}
+      ],
+      "post_note": "重复加入幂等断言以两次 add 后 count 仍 1 钉死；capture_workspace 按 name 绑定工作区变量"
+    }
+  ]
+}

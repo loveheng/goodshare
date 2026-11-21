@@ -1,0 +1,175 @@
+{
+  "vectors": [
+    {
+      "vector_id": "instant.suggest.unavailable",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「M3 sampling：非流式调用返回 sampling_unavailable（结构化 status 不 isError）」+ test/mcp_binder_test.dart「onEventEmitter 未接…不 _async」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "非流式路径的条目", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "tools/call", "params": {"name": "ai_suggest_tags", "arguments": {"id": "${a.id}"}}},
+          "expect": {
+            "error": {"exists": false},
+            "result.isError": false,
+            "payload.status": "sampling_unavailable"
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "instant.suggest.flow",
+      "kind": "binder",
+      "source": "test/mcp_binder_test.dart「ai_suggest_tags e2e：反向请求帧 + 终帧闭环，标签回写」+ test/mcp_server_test.dart 同名流式向量（帧序机械核对）",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "今天在深圳湾跑步十公里，配速五分半，感觉状态不错", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 100, "method": "tools/call", "params": {"name": "ai_suggest_tags", "arguments": {"id": "${a.id}"}}},
+          "expect": {"result._async": true}
+        },
+        {
+          "event_wait": {"method": "sampling/createMessage"},
+          "capture": {"ask": "id"},
+          "expect": {
+            "params.messages[0].content.text": {"contains": "深圳湾"},
+            "params.systemPrompt": "你是标签提取器。输出严格为 JSON 字符串数组。",
+            "params.maxTokens": 256
+          }
+        },
+        {"reverse": {"id": "${ask}", "result": {"role": "assistant", "model": "test-host", "content": {"type": "text", "text": "好标签如下：\n```json\n[\"跑步\", \"运动\", \"户外\"]\n```"}}}},
+        {
+          "event_wait": {"id": 100, "no_method": true},
+          "expect": {
+            "method": {"exists": false},
+            "error": {"exists": false},
+            "payload.status": "ok",
+            "payload.tags": ["跑步", "运动", "户外"]
+          }
+        }
+      ],
+      "post_note": "围栏包裹 JSON 数组宽松提取（首 [ 末 ] 截取解析）钉死于终帧 tags 逐元素相等；srv_ 前缀由 capture 值断言（runner 校验 startsWith srv_）"
+    },
+    {
+      "vector_id": "instant.suggest.quota",
+      "kind": "binder",
+      "source": "test/mcp_binder_test.dart「宿主反向请求回 error（配额 -32000）→ 终帧 result.status=sampling_quota_exceeded，不 isError 帧」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "配额超限场景的条目正文内容", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 101, "method": "tools/call", "params": {"name": "ai_suggest_tags", "arguments": {"id": "${a.id}"}}},
+          "expect": {"result._async": true}
+        },
+        {
+          "event_wait": {"method": "sampling/createMessage"},
+          "capture": {"ask": "id"}
+        },
+        {"reverse": {"id": "${ask}", "error": {"code": -32000, "message": "sampling 配额超限"}}},
+        {
+          "event_wait": {"id": 101, "no_method": true},
+          "expect": {
+            "error": {"exists": false},
+            "payload.status": "sampling_quota_exceeded",
+            "payload.code": -32000
+          }
+        }
+      ],
+      "post_note": "宿主拒绝是环境态：走 content.status 而非 JSON-RPC error 帧（防宿主熔断误计数）——终帧无 error 键钉死"
+    },
+    {
+      "vector_id": "instant.suggest.no_content",
+      "kind": "dispatch",
+      "source": "e3-mcp-face §3.7（no_content 不发射采样；summarize 同款源断言 test/mcp_server_test.dart「instant：空正文返回 no_content」）",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 2, "method": "tools/call", "params": {"name": "ai_suggest_tags", "arguments": {"id": "${a.id}"}}},
+          "expect": {"payload.status": "no_content"}
+        }
+      ]
+    },
+    {
+      "vector_id": "instant.summarize.flow",
+      "kind": "binder",
+      "source": "test/mcp_server_test.dart「instant：ai_summarize_now 流内反向请求 → 宿主回程 → 同步回摘要 + version」（binder 通道镜像，语义同源）",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "今天在深圳湾跑步十公里，配速五分半，感觉状态不错", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 100, "method": "tools/call", "params": {"name": "ai_summarize_now", "arguments": {"id": "${a.id}"}}},
+          "expect": {"result._async": true}
+        },
+        {
+          "event_wait": {"method": "sampling/createMessage"},
+          "capture": {"ask": "id"},
+          "expect": {"params.messages[0].content.text": {"contains": "深圳湾"}}
+        },
+        {"reverse": {"id": "${ask}", "result": {"role": "assistant", "model": "test-host", "content": {"type": "text", "text": "今天在深圳湾完成十公里跑步，配速约五分半，状态良好。"}}}},
+        {
+          "event_wait": {"id": 100, "no_method": true},
+          "expect": {
+            "payload.status": "ok",
+            "payload.summary_md": {"contains": "深圳湾"},
+            "payload.version": {"eqVar": "a.version"}
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "instant.summarize.unavailable",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「instant：非流式调用返回 sampling_unavailable（结构化 status 不 isError）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "非流式路径的条目", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 3, "method": "tools/call", "params": {"name": "ai_summarize_now", "arguments": {"id": "${a.id}"}}},
+          "expect": {"error": {"exists": false}, "result.isError": false, "payload.status": "sampling_unavailable"}
+        }
+      ]
+    },
+    {
+      "vector_id": "instant.summarize.no_content",
+      "kind": "dispatch",
+      "source": "test/mcp_server_test.dart「instant：空正文返回 no_content（不发射采样）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 4, "method": "tools/call", "params": {"name": "ai_summarize_now", "arguments": {"id": "${a.id}"}}},
+          "expect": {"payload.status": "no_content"}
+        }
+      ]
+    },
+    {
+      "vector_id": "instant.summarize.readonly",
+      "kind": "binder",
+      "source": "test/mcp_server_test.dart「instant：只读不变——调用前后 get_item 的 summary 字段保持稳定为空」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "即时摘要只读不落库的正文内容", "collect_mode": "scatter", "ai_visible": true, "created_at": 1}}
+      ],
+      "steps": [
+        {
+          "call": {"id": 100, "method": "tools/call", "params": {"name": "ai_summarize_now", "arguments": {"id": "${a.id}"}}},
+          "expect": {"result._async": true}
+        },
+        {"event_wait": {"method": "sampling/createMessage"}, "capture": {"ask": "id"}},
+        {"reverse": {"id": "${ask}", "result": {"role": "assistant", "model": "test-host", "content": {"type": "text", "text": "一段摘要"}}}},
+        {
+          "event_wait": {"id": 100, "no_method": true},
+          "expect": {"payload.status": "ok"}
+        },
+        {"assert": {"kind": "item_field", "item": "a", "field": "summary", "expect": {"exists": false}}}
+      ]
+    }
+  ]
+}

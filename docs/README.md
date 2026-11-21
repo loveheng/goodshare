@@ -72,6 +72,7 @@ updated: 2026-11-06
 - [native-rewrite/behavior/README.md](design/native-rewrite/behavior/README.md) — 行为清单抽取通道（AI 施工规程载体）：生成通道禁读 Flutter 实现体、七字段清单模板、JIT 抽取与人工过目转正规程、golden 向量配套纪律。
 - [native-rewrite/behavior/e1-data-action.md](design/native-rewrite/behavior/e1-data-action.md) — E1 数据与核心域对账清单（draft，T1.8 收官）：Dart data/action 测试清单 ↔ :core 157 例镜像对照、markdown 通道方案 B 事实源与实然怪点、交付面清点与 C3/C4 对拍锚点。
 - [native-rewrite/behavior/e2-ai-domain.md](design/native-rewrite/behavior/e2-ai-domain.md) — E2 AI 域对账清单（draft，T2.10 收官）：AI 域测试清单 ↔ :core 267 例 + 真机 8/8 镜像对照、四项归属改判（E3/E4/E5）、T2.9 摘除拍板、E2 交付面与衔接清点。
+- [native-rewrite/behavior/e3-mcp-face.md](design/native-rewrite/behavior/e3-mcp-face.md) — E3 MCP/goodhub 工具面行为清单（draft，T3.1 抽取）：C1 契约镜像——双承载协议面、实然 44 工具分族（参数/返回/错误语义）、prompts/resources/订阅面、SSE 帧流与 Binder _async 语义、怪点与文档≠实现登记、待裁决项。
 - [agent-workflow-skill.md](design/agent-workflow-skill.md) — V4 Agent 工作流与 Skill 体系：模板（用户视角）/Skill（AI 视角）一体、SlotSpan 双向渲染 AST 扩展、HCI 四对策（零阻力入口/先猜后问/生命周期/延迟透明化）、执行引擎归 AI 客户端、save_skill 高权限门控。
 
 - [ai-e2e-pilot.md](design/ai-e2e-pilot.md) — 真机 AI 能力自动化验收（试点）：跨 App AI 任务闭环的分层（设备可测性 / 薄管道 CLI / 声明式用例编排）、端口与令牌发现契约、摘要与分类双态断言、重复采样与失败现场、数据 owner 侧标签回写护栏（goodhub 保持通用）。

@@ -1,0 +1,306 @@
+{
+  "vectors": [
+    {
+      "vector_id": "seam.placeholder.guard",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「占位守卫：远程任务不进 pendingTasks，且与 isRemoteTaskAction 集合一致」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "正文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t1"},
+        {"op": "enqueue_task", "item": "a", "action": "llm_tags", "as": "t2"},
+        {"op": "enqueue_task", "item": "a", "action": "block_summarize:local://shares/a.jpg", "as": "t3"},
+        {"op": "enqueue_task", "item": "a", "action": "transcribe_audio", "as": "t4"}
+      ],
+      "steps": [
+        {"assert": {"kind": "pending_task_actions", "expect": ["transcribe_audio"]}}
+      ],
+      "post_note": "远程任务对本进程消费者 SQL 层不可见（分治边界：宿主只吃大模型任务）——镜像 Kotlin 侧以 pendingTasks 等价端口断言"
+    },
+    {
+      "vector_id": "seam.claim.idle",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「claim_ai_task：空队 idle…」首段",
+      "seed": [],
+      "steps": [
+        {
+          "call": {"id": 1, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {"payload.status": "idle"}
+        }
+      ]
+    },
+    {
+      "vector_id": "seam.claim.summary",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「claim_ai_task：…摘要：text = 正文（humanMd 缺省回退 rawContent），带乐观锁 version」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "你好世界", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t1"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 2, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {
+            "payload.status": "claimed",
+            "payload.task_id": "${t1}",
+            "payload.item_id": "${a.id}",
+            "payload.task_action": "llm_summarize",
+            "payload.text": "你好世界",
+            "payload.version": {"eqVar": "a.version"}
+          }
+        },
+        {"assert": {"kind": "task_status", "task": "t1", "expect": "processing"}}
+      ]
+    },
+    {
+      "vector_id": "seam.claim.tags",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「claim_ai_task：…关键词：附既有标签（合并基准）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "你好世界", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "update_item_cmd", "item": "a", "fields": {"tags": ["既有标签"]}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_tags", "as": "t2"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 3, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {"payload.status": "claimed", "payload.task_id": "${t2}", "payload.human_tags": {"contains": "既有标签"}}
+        }
+      ]
+    },
+    {
+      "vector_id": "seam.claim.block",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「claim_ai_task：…块摘要：text = 块源产物文本（transcript），附 block_key」",
+      "seed": [
+        {"op": "item", "as": "note", "fields": {"item_type": "note", "source_type": "note", "raw_content": "前言\n\n[录音](local://shares/a.m4a)", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}},
+        {"op": "block_artifact", "item": "note", "block_key": "local://shares/a.m4a", "kind": "transcript", "text": "录音转写文本"},
+        {"op": "enqueue_task", "item": "note", "action": "block_summarize:local://shares/a.m4a", "as": "t3"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 4, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {
+            "payload.status": "claimed",
+            "payload.task_id": "${t3}",
+            "payload.task_action": "block_summarize:local://shares/a.m4a",
+            "payload.block_key": "local://shares/a.m4a",
+            "payload.text": "录音转写文本"
+          }
+        }
+      ]
+    },
+    {
+      "vector_id": "seam.claim.excludes_lightweight",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「claim_ai_task：…轻量任务留在本进程队列，claim 拿不到」",
+      "seed": [
+        {"op": "item", "as": "note", "fields": {"item_type": "note", "source_type": "note", "raw_content": "前言", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}},
+        {"op": "enqueue_task", "item": "note", "action": "transcribe_audio", "as": "t4"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 5, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {"payload.status": "idle"}
+        }
+      ]
+    },
+    {
+      "vector_id": "seam.claim.template",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「ai-template P2：claim 回 template_id…」（人类显式触发=一次性授权）",
+      "seed": [
+        {"op": "item", "as": "human", "fields": {"item_type": "note", "source_type": "note", "raw_content": "本周进展：完成了 X", "human_md": "本周进展：完成了 X", "collect_mode": "scatter", "ai_visible": false, "created_at": 1}},
+        {"op": "workspace", "as": "ws", "name": "测试工作区"},
+        {"op": "template", "as": "tpl", "workspace": "ws", "name": "周报", "body_md": "# 周报"},
+        {"op": "template_apply_ui", "item": "human", "template": "tpl"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 6, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {"payload.status": "claimed", "payload.template_id": "${tpl.id}", "payload.text": "本周进展：完成了 X"}
+        }
+      ]
+    },
+    {
+      "vector_id": "seam.touch.heartbeat",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「touch_ai_task：刷新心跳 updated_at；不存在的任务 exists=false」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "正文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t1"}
+      ],
+      "steps": [
+        {"call": {"id": 7, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}}},
+        {"noop": {"ms": 10}},
+        {
+          "call": {"id": 8, "method": "tools/call", "params": {"name": "touch_ai_task", "arguments": {"task_id": "${t1}"}}},
+          "expect": {"payload.exists": true}
+        },
+        {"assert": {"kind": "task_touch_bumped", "task": "t1"}},
+        {
+          "call": {"id": 9, "method": "tools/call", "params": {"name": "touch_ai_task", "arguments": {"task_id": "no-such-task"}}},
+          "expect": {"payload.exists": false}
+        }
+      ],
+      "post_note": "updated_at 单调递增断言（after>before）由 task_touch_bumped 检查承载——runner 在 claim 后记录基线、touch 后比对"
+    },
+    {
+      "vector_id": "seam.release.loop",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「release_ai_task：processing → pending 立即回收可再认领；非 processing 态 released=false」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "正文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t1"}
+      ],
+      "steps": [
+        {"call": {"id": 10, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}}},
+        {"assert": {"kind": "task_status", "task": "t1", "expect": "processing"}},
+        {
+          "call": {"id": 11, "method": "tools/call", "params": {"name": "release_ai_task", "arguments": {"task_id": "${t1}"}}},
+          "expect": {"payload.released": true}
+        },
+        {"assert": {"kind": "task_status", "task": "t1", "expect": "pending"}},
+        {
+          "call": {"id": 12, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "expect": {"payload.task_id": "${t1}"}
+        },
+        {
+          "call": {"id": 13, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${t1}", "id": "${a.id}", "summary_md": "完成"}}},
+          "expect": {"payload.task_status": "completed"}
+        },
+        {
+          "call": {"id": 14, "method": "tools/call", "params": {"name": "release_ai_task", "arguments": {"task_id": "${t1}"}}},
+          "expect": {"payload.released": false}
+        }
+      ]
+    },
+    {
+      "vector_id": "seam.apply.summary_tags_block",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「apply_ai_result：摘要/关键词/块摘要经管线同一出口落库（actor=pipeline）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "长文正文内容", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "update_item_cmd", "item": "a", "fields": {"tags": ["既有标签"]}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t1"},
+        {"op": "enqueue_task", "item": "a", "action": "llm_tags", "as": "t2"},
+        {"op": "item", "as": "note", "fields": {"item_type": "note", "source_type": "note", "raw_content": "前言", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 2}},
+        {"op": "block_artifact", "item": "note", "block_key": "local://shares/a.m4a", "kind": "transcript", "text": "录音转写文本"},
+        {"op": "enqueue_task", "item": "note", "action": "block_summarize:local://shares/a.m4a", "as": "t3"}
+      ],
+      "steps": [
+        {"call": {"id": 15, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}}},
+        {
+          "call": {"id": 16, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${t1}", "id": "${a.id}", "summary_md": "摘要：核心内容"}}},
+          "expect": {"payload.task_status": "completed", "payload.item.summary": "摘要：核心内容"}
+        },
+        {"assert": {"kind": "task_status", "task": "t1", "expect": "completed"}},
+        {"call": {"id": 17, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}}},
+        {
+          "call": {"id": 18, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${t2}", "id": "${a.id}", "tags": ["既有标签", "新关键词"]}}},
+          "expect": {"payload.task_status": "completed"}
+        },
+        {"assert": {"kind": "item_field", "item": "a", "field": "tags", "expect": ["既有标签", "新关键词"]}},
+        {"call": {"id": 19, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}}},
+        {
+          "call": {"id": 20, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${t3}", "id": "${note.id}", "summary_md": "块摘要：说了什么", "block_key": "local://shares/a.m4a"}}},
+          "expect": {"payload.task_status": "completed"}
+        },
+        {"assert": {"kind": "block_artifact_field", "item": "note", "block_key": "local://shares/a.m4a", "art_kind": "summary", "expect": "块摘要：说了什么"}},
+        {"assert": {"kind": "item_field", "item": "note", "field": "version", "expect": {"eqVar": "note.version"}}},
+        {"assert": {"kind": "item_field", "item": "note", "field": "is_processed", "expect": 0}}
+      ],
+      "post_note": "块分支零触碰条目字段：version 不 bump（源断言 verBefore 比对）+ is_processed 保持 0；tags 断言注意源为 containsAll（并集）——种子仅一标签时并集结果即全列表，逐字等价"
+    },
+    {
+      "vector_id": "seam.apply.note_only",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「apply_ai_result：…无产出但有 note（完成原因必须明说，R1）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "长文正文内容", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t4"}
+      ],
+      "steps": [
+        {"call": {"id": 21, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}}},
+        {
+          "call": {"id": 22, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${t4}", "id": "${a.id}", "note": "正文过短，无法生成摘要"}}},
+          "expect": {"payload.task_status": "completed"}
+        },
+        {"assert": {"kind": "task_note", "task": "t4", "expect": "正文过短，无法生成摘要"}}
+      ]
+    },
+    {
+      "vector_id": "seam.apply.version_conflict",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「apply_ai_result：版本冲突拒绝回写，任务标 failed 并留原因」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "正文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t1"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 23, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "capture": {"cv": "payload.version"}
+        },
+        {
+          "call": {"id": 24, "method": "tools/call", "params": {"name": "update_item", "arguments": {"id": "${a.id}", "patch": {"title": "人类编辑"}}}},
+          "expect": {"payload.ok": true}
+        },
+        {
+          "call": {"id": 25, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${t1}", "id": "${a.id}", "summary_md": "基于旧版本的摘要", "expected_version": "${cv}"}}},
+          "expect": {"error.data.code": "version_conflict"}
+        },
+        {"assert": {"kind": "task_status", "task": "t1", "expect": "failed"}},
+        {"assert": {"kind": "task_note", "task": "t1", "expect": {"contains": "version_conflict"}}},
+        {"assert": {"kind": "item_field", "item": "a", "field": "summary", "expect": {"exists": false}}}
+      ],
+      "post_note": "capture 从 claim 响应抓 version 作插值；模拟推理期间人类并发编辑——源断言逐字段对应"
+    },
+    {
+      "vector_id": "seam.apply.param_errors",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「apply_ai_result：参数校验（任务不存在 / 无产出且无 note）」",
+      "seed": [
+        {"op": "item", "as": "a", "fields": {"item_type": "note", "source_type": "note", "raw_content": "正文", "collect_mode": "scatter", "ai_visible": true, "ai_editable": true, "created_at": 1}},
+        {"op": "enqueue_task", "item": "a", "action": "llm_summarize", "as": "t1"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 26, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "no-such", "id": "${a.id}", "summary_md": "x"}}},
+          "expect": {"error.code": -32602}
+        },
+        {
+          "call": {"id": 27, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${t1}", "id": "${a.id}"}}},
+          "expect": {"error.code": -32602}
+        },
+        {"assert": {"kind": "task_status", "task": "t1", "expect": "pending"}}
+      ]
+    },
+    {
+      "vector_id": "seam.template.apply.append",
+      "kind": "dispatch",
+      "source": "test/mcp_tools_test.dart「ai-template P2：…apply 只追加回写 + MCP 发起守 ai_visible」",
+      "seed": [
+        {"op": "item", "as": "human", "fields": {"item_type": "note", "source_type": "note", "raw_content": "本周进展：完成了 X", "human_md": "本周进展：完成了 X", "collect_mode": "scatter", "ai_visible": false, "created_at": 1}},
+        {"op": "workspace", "as": "ws", "name": "测试工作区"},
+        {"op": "template", "as": "tpl", "workspace": "ws", "name": "周报", "body_md": "# 周报"},
+        {"op": "template_apply_ui", "item": "human", "template": "tpl"}
+      ],
+      "steps": [
+        {
+          "call": {"id": 28, "method": "tools/call", "params": {"name": "claim_ai_task", "arguments": {}}},
+          "capture": {"ct": "payload.task_id", "cv": "payload.version"}
+        },
+        {
+          "call": {"id": 29, "method": "tools/call", "params": {"name": "apply_ai_result", "arguments": {"task_id": "${ct}", "id": "${human.id}", "template_output": "# 周报\n本周完成 X", "template_id": "${tpl.id}", "expected_version": "${cv}"}}},
+          "expect": {"payload.task_status": "completed", "payload.item.template_output": "# 周报\n本周完成 X", "payload.item.text": {"contains": "本周进展：完成了 X"}}
+        },
+        {"assert": {"kind": "item_field", "item": "human", "field": "human_md", "expect": "本周进展：完成了 X"}},
+        {
+          "call": {"id": 30, "method": "tools/call", "params": {"name": "summarize_item", "arguments": {"id": "${human.id}"}}},
+          "expect": {"error.code": -32602}
+        }
+      ],
+      "post_note": "只追加：template_output 落库、human_md 零触碰；MCP 发起对 ai_visible=0 条目入队被拒（v20 读门禁下沉入队口）"
+    }
+  ]
+}

@@ -112,3 +112,8 @@ pdf_export 实然消费面 = A4 多页 + 边距 + 标题/元信息/正文/摘要
 | C6 | 富文本数据形状 | ContentBody 结构化块格式 + md-template-schema V2 | 解析往返测试（parser 族） |
 
 注：六个自定义 MethodChannel 属实现（原生直连后消失），其承载的行为语义（Vault 遮罩/FLAG_SECURE、WAL 双连接时序、前台服务保活）归 C3/C4 冻结面；视觉令牌以 ui-design.md 为 SSOT，规范与 Flutter 实现不符处按 shiguang P7/P8 先例裁决（修规范对齐实现 or 按实然冻结）。
+
+## 决策日志
+- [2026-11-21] [SSOT修正]: T3.2 裁决 A 前提修正（2026-11-21 T3.4 向量首跑实证）：旧「MCP 经 batch_items 可执行 delete_forever（不可逆删除可达）」➔ 新「fromJson 收该 op 但动作层门禁 delete_forever 仅 ui——单条 execute 拒 forbidden、多条混入 executeAll 拒 invalid_request；MCP 实然无永删权限，delete_item 描述『MCP 无此权限』为真」。处置：boundary.batch.delete_forever.mirror 改名 .gate 并改钉拒绝语义（-32602/data.code=forbidden）；e3-mcp-face.md §8 裁决 A 修正注记 + §3.1 batch_items 补门禁注记；ToolSchemas batch description（32 op 修对齐）保持，行为面以门禁实然为准
+- [2026-11-21] [决策]: SERVER_ID 对撞长效处置拍板（用户 2026-11-21）：选 A 停用轮换——零代码改动、SERVER_ID=goodshare 冻结不动，探针/联调窗口 pm disable-user com.zzh.goodshare 切包用毕恢复；B 拆分否决留档（经网关双挂需求若随双包并存期延长出现再立项）；台账 pending-confirm 归档段留痕
+- [2026-11-21] [SSOT修正]: [SSOT 修正]: 旧「goodhub 网关 PermissionGateway 从不 loadCatalog→注解目录恒空→写工具全 L1 静默放行=装配缺口+安全项移交」➔ 新「loadCatalog 已在 goodhub 62d395e（11-21 18:05 插件挂载批）落地：buildGuardedChain 内按请求 gatewayRef[0]?.loadCatalog(memoryCatalog()+pluginCatalog(snapshot))，pluginCatalog 前缀名对齐调用面，readOnlyHint=false 写操作→L2 确认卡——安全项不成立，移交件撤销」。误判成因两条：①早前读码窗口截断（sed 120,165p 漏 168 行 loadCatalog 调用）②未核已装 APK 版本线——设备在装=21bccdd（11:07 release p5，versionCode 4021）早于 62d395e，本轮全部网关写路径实测（含 5 轮挂死）均跑在陈旧包上；写链挂死须在新包（HEAD+健康批在途改动）重建后复测定性

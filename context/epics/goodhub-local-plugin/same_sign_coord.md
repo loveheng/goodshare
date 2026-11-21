@@ -144,3 +144,9 @@
 ### 8.3 #9 收口判定
 - 协调面（§3 / §4 / §5 约定）**已全部对齐**；仅 §5 门禁实跑待真机窗口（第三批）执行。
 - 真机窗口跑通 D.1 + D.2 → #9 关闭、解锁 #10。
+
+### 8.4 §5 门禁实跑回执（2026-11-21，改原生版包 = T3.10，PLQ110 真机）
+- **D.1 指纹比对 ✅**：goodhub.apk（在装 1.0.1-p5）/ com.zzh.goodshare（Flutter 1.3.2 debug 变体）/ com.zzh.goodshare.native（native assembleDebug 产物）三包 apksigner SHA-256 完全一致 `c2939822d9d67f02a72414041e8e412797e27c63f2e18b1a9887cdddb6c5fc87`（CN=Android Debug，同机默认 keystore，方案 1 兑现）。
+- **D.2 真机探针 ✅（原生包命中）**：冷启动 NativeShellActivity → remountAll → ServiceRecord{`com.zzh.goodshare.native/com.zzh.goodshare.mcp.McpBinderService` c:com.zzh.goodhub} + `✓ 本地插件 拾贝 goodshare｜自动挂载`（negotiate + listTools 闭环），零 SecurityException。
+- **探针隔离口径**：双包 SERVER_ID 对撞（均=goodshare，冻结常量）——queryIntentServices 序 Flutter 先位，mountOne 同 serverId 静默跳过原生包（buildLocalPluginInfos 不去重、mountOne containsKey 短路）；实跑时 `pm disable-user com.zzh.goodshare` 后原生包命中，探毕 `pm enable` 恢复，数据零动。**长效处置 = native-rewrite pending-confirm 台账待裁决**（临时停用 vs SERVER_ID 拆分）。
+- **D.3 门禁结论**：D.1 + D.2 通过 → **#9 关闭，解锁 #10（= native-rewrite T3.11）**。

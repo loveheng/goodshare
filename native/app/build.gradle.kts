@@ -55,6 +55,13 @@ android {
 dependencies {
     implementation(project(":core"))
 
+    // goodhub-mcp 本地插件 SDK（:plugin-core，AIDL 语义 IMcpChannel/IMcpCallback + 基类 onBind
+    // 由此承载；版本与 Flutter 侧同源 = goodhub-local-plugin #6）。传输面走 SDK 基类
+    // （handleJsonRpc/onHostCallback/onHostAnswerReverse 三接管口），工具派发保持 :core
+    // ToolRegistry（自有 @McpTool 经 handleJsonRpc 路由）——SDK 自带 @McpTool 反射派发器
+    // 不启用（Flutter 侧同款接管模式，thirdconnect 契约面经 SDK 冻结）。
+    implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.0")
+
     // 版本取 goodTools 本机已缓存组合（compose-bom 2024.12.01 / activity-compose 1.9.3）。
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
