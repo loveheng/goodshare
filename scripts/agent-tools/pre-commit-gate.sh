@@ -1,26 +1,27 @@
 #!/bin/sh
-# pre-commit 聚合门禁：提交前机械拦截——arch-guard 架构硬约束 + docs-lint 文档规范 + native 单测。
-# 复用既有单工具而非重写规则；无 lib/ 改动则跳过 arch-guard，无 docs/ 改动则跳过 docs-lint，
-# 无 native/ 改动则跳过 :core:test（native-rewrite E0 接入，秒级 JVM 测试门）。
+# pre-commit 聚合门禁：提交前机械拦截——docs-lint 文档规范 + native 单测。
+# 复用既有单工具而非重写规则；无 docs/ 改动则跳过 docs-lint，无 native/ 改动则跳过 :core:test。
+# 2026-11-23 T5.6 切换点：Flutter 面退役（归档 tag flutter-pre-retire），
+# 原 lib/ 分支的 arch-guard（Dart 分层护栏）随之移除——native 架构护栏由 Gradle/lint 承担。
 #
 # toolbox-script
 # format: v1
 # name: pre-commit-gate
-# summary: 提交前门禁：按改动范围分派 arch-guard（lib/）、docs-lint（docs/）、:core:test（native/），任一 FAIL 拒绝提交
+# summary: 提交前门禁：按改动范围分派 docs-lint（docs/）、:core:test（native/），任一 FAIL 拒绝提交
 # trigger: pre-commit
-# after: arch-guard,docs-lint
+# after: docs-lint
 # cat: test
 # alias: pcg
 # platform: unix
 # self-test: --self-test
 
 set -u
-ROOT=''; LIB_TOUCHED=0; DOC_TOUCHED=0; NATIVE_TOUCHED=0; SELF_TEST=0; JSON_ONLY=0
+ROOT=''; DOC_TOUCHED=0; NATIVE_TOUCHED=0; SELF_TEST=0; JSON_ONLY=0
 
 usage() {
   cat <<'EOF'
 用法: pre-commit-gate.sh [选项]      （toolbox run pre-commit-gate [选项] 等价）
-  提交前门禁：git 取暂存区改动，涉及 lib/ 跑 arch-guard，涉及 docs/ 跑 docs-lint；
+  提交前门禁：git 取暂存区改动，涉及 docs/ 跑 docs-lint，涉及 native/ 跑 :core:test；
   任一 FAIL → exit 1 拒绝提交（规则本身在各自工具内，本脚本只做分派与聚合）。
 选项:
   --root <目录>  指定仓库根（默认 git 顶层 / 当前目录）
@@ -43,11 +44,9 @@ json_out() { # $1=status $2=severity $3=message $4=remedy(可空)；只打印，
 detect_touched() {
   # 暂存区有内容按暂存区，否则按工作区相对 HEAD（覆盖 git add -A 前的 pre-commit 直跑）
   if git -C "$ROOT" diff --cached --quiet 2>/dev/null; then
-    LIB_TOUCHED=$(git -C "$ROOT" diff --name-only HEAD -- lib | wc -l)
     DOC_TOUCHED=$(git -C "$ROOT" diff --name-only HEAD -- docs | wc -l)
     NATIVE_TOUCHED=$(git -C "$ROOT" diff --name-only HEAD -- native | wc -l)
   else
-    LIB_TOUCHED=$(git -C "$ROOT" diff --cached --name-only -- lib | wc -l)
     DOC_TOUCHED=$(git -C "$ROOT" diff --cached --name-only -- docs | wc -l)
     NATIVE_TOUCHED=$(git -C "$ROOT" diff --cached --name-only -- native | wc -l)
   fi
@@ -59,14 +58,6 @@ run() {
   [ -d "$ROOT/.git" ] || { echo "FAIL 自身故障: $ROOT 不是 git 仓库"; return 2; }
   detect_touched
   local rc=0 agg=0
-  if [ "$LIB_TOUCHED" -gt 0 ]; then
-    echo "==> pre-commit-gate: lib/ 有改动，跑 arch-guard"
-    if [ -f "$SCRIPT_DIR/arch-guard.sh" ]; then
-      bash "$SCRIPT_DIR/arch-guard.sh" --root "$ROOT" || { rc=1; agg=$((agg+1)); }
-    else
-      echo "⚠ arch-guard.sh 缺失，跳过（fail-open）"
-    fi
-  fi
   if [ "$DOC_TOUCHED" -gt 0 ]; then
     echo "==> pre-commit-gate: docs/ 有改动，跑 docs-lint"
     if [ -f "$SCRIPT_DIR/docs-lint.sh" ]; then
@@ -89,11 +80,11 @@ run() {
       json_out "OK" "info" "pre-commit门禁通过" ""
       return 0
     fi
-    echo "OK: pre-commit 门禁通过（lib 改动=$LIB_TOUCHED docs 改动=$DOC_TOUCHED native 改动=$NATIVE_TOUCHED）"
+    echo "OK: pre-commit 门禁通过（docs 改动=$DOC_TOUCHED native 改动=$NATIVE_TOUCHED）"
     return 0
   fi
   if [ "$JSON_ONLY" -eq 1 ]; then
-    json_out "FAIL" "error" "pre-commit门禁: $agg 项未过（lib=$LIB_TOUCHED docs=$DOC_TOUCHED native=$NATIVE_TOUCHED）" "裸跑对应工具看明细；历史遗留加各工具白名单只减不增"
+    json_out "FAIL" "error" "pre-commit门禁: $agg 项未过（docs=$DOC_TOUCHED native=$NATIVE_TOUCHED）" "裸跑对应工具看明细；历史遗留加各工具白名单只减不增"
     return 1
   fi
   echo "FAIL: $agg 项门禁未过，禁止提交"
@@ -105,20 +96,19 @@ self_test() {
   local tmp rc=0
   tmp=$(mktemp -d) || return 2
   (
-    cd "$tmp" && git init -q . && mkdir -p lib/pages docs
-    echo 'void x() {}' > lib/pages/bad.dart
-    echo 'garbage' > lib/pages/bad2.dart
+    cd "$tmp" && git init -q . && mkdir -p docs/design
+    # 净样本：合规 frontmatter（status/updated）+ README 结构索引
+    printf '%s\n' '---' 'status: active' 'updated: 2026-11-23' '---' '# ok' > docs/design/ok.md
+    printf '%s\n' '# Docs' '- [ok](design/ok.md)' > docs/README.md
     git add -A
-    git -c user.email=t@t -c user.name=t commit -qm init --allow-empty
-    # 坏样本：UI 层直连 repo 写（arch-guard R1 应抓到）
-    printf "void f() { repo.add(x); }\n" > lib/pages/bad.dart
-    git add -A
+    git -c user.email=t@t -c user.name=t commit -qm init
   )
   sh "$0" --root "$tmp" >/dev/null 2>&1
-  local bad_rc=$?
-  ( cd "$tmp" && printf 'void ok() {}\n' > lib/pages/bad.dart && git add -A )
-  sh "$0" --root "$tmp" >/dev/null 2>&1
   local good_rc=$?
+  # 坏样本：缺 frontmatter 开头（docs-lint ① 应抓到）
+  ( cd "$tmp" && printf '%s\n' 'no frontmatter' '# bad' > docs/design/ok.md && git add -A )
+  sh "$0" --root "$tmp" >/dev/null 2>&1
+  local bad_rc=$?
   rm -rf "$tmp"
   if [ "$bad_rc" -eq 1 ] && [ "$good_rc" -eq 0 ]; then
     echo "self-test PASS: 坏样本被拦(exit 1)、净样本放行(exit 0)"

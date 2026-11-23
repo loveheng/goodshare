@@ -160,6 +160,23 @@ class GoodshareSchemaTest {
     }
 
     @Test
+    fun `同版本开口 ensure 兜底 裁决双索引收敛（T5-2 真机升级链盲区钉）`() {
+        val path = Files.createTempFile("goodshare_v23_no_verdict_idx", ".db")
+        path.toFile().deleteOnExit()
+        open(path.toString()).use { conn ->
+            // 模拟现网库实然形态：v23 无裁决双索引（Dart 时代产物，user_version=23——
+            // onCreate/onUpgrade 均不触发，唯一可达路径 = 同版本兜底 ensure）
+            GoodshareSchema.onCreate(conn)
+            conn.createStatement().use { st ->
+                st.execute("DROP INDEX idx_inbox_ai_visible")
+                st.execute("DROP INDEX idx_templates_workspace")
+            }
+            GoodshareSchema.open(conn)
+            assertEquals(adjudicatedGolden(), conn.structureByTable())
+        }
+    }
+
+    @Test
     fun `64位毫秒时间戳行级保真 不溢出Int`() {
         val path = Files.createTempFile("goodshare_i64", ".db")
         path.toFile().deleteOnExit()

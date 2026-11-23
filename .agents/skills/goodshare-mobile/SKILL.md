@@ -3,7 +3,9 @@ name: goodshare-mobile
 description: 拾贝 goodshare（Flutter 分享收集器+MCP）移动端健壮性底层规则：AppLifecycleManager 生命周期枢纽、状态恢复与后台保活（AiQueueService/前台服务单实例/设备状态门控/内存压力中断）、富媒体内存水位（imageCache 限额/cacheWidth 陷阱/长列表）、Vault 物理防线（遮罩+FLAG_SECURE+加密落盘）、离线优先队列与僵尸回收、动态排版与无障碍。改生命周期/退后台行为/图片渲染/保活/Vault/离线队列前先读；写路径与分层见 goodshare-arch。
 ---
 
-# goodshare 移动端健壮性规范
+> ⛔ **已退役（2026-11-23 T5.6 切换点 A）**：本 skill 的 Flutter 生命周期/Widget 内存规范随 Flutter 面退役失效（归档 tag `flutter-pre-retire`）。原生等价落点：`native/app/.../AppGraph.kt`（组合根）+ `ForegroundCoordinator`（保活）+ `VaultSecureGate`（保险箱）；对账基准 = `docs/design/native-rewrite/behavior/e4-nav-vault.md`；本文仅作历史参考。
+
+# goodshare 移动端健壮性规范（历史存档）
 
 移动端内存吝啬、进程随时被杀、富媒体易 OOM、弱网普遍。以下五条是 App 健壮性**底线**，共同的架构枢纽是 `AppLifecycleManager`。写路径 / 分层口径见 `goodshare-arch`，UI 渲染口径见 `goodshare-ui`。
 

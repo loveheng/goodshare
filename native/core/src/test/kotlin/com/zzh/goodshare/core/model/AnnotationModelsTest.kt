@@ -143,4 +143,19 @@ class AnnotationModelsTest {
         val extra = QuickNoteDraft.tryDecode("{\"segs\":[[\"t\",\"a\",\"b\",\"c\"]],\"tags\":[],\"todo\":false,\"expanded\":false}")
         assertEquals(listOf(listOf("t", "a", "b")), extra!!.segs, "Dart 行构造只取前 3 元素")
     }
+
+    @Test
+    fun `mergeById 画布回写可见子集 隐藏项数据不丢`() {
+        val hidden = Annotation(id = "h", type = AnnotationType.rect, points = listOf(NormPoint(0.0, 0.0), NormPoint(0.5, 0.5)))
+        val visible = Annotation(id = "v", type = AnnotationType.arrow, points = listOf(NormPoint(0.1, 0.1), NormPoint(0.9, 0.9)))
+        val base = listOf(hidden, visible)
+        // 画布只持可见子集：visible 拖拽平移后回写，hidden 不在 updates
+        val moved = visible.copyWith(points = listOf(NormPoint(0.2, 0.2), NormPoint(1.0, 1.0)))
+        val merged = mergeById(base, listOf(moved))
+        assertEquals(2, merged.size)
+        assertEquals(hidden, merged[0], "隐藏项原样保留（§6 显隐②）")
+        assertEquals(moved, merged[1])
+        // updates 空表 = 全表原样
+        assertEquals(base, mergeById(base, emptyList()))
+    }
 }

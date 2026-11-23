@@ -146,8 +146,8 @@ class TranslationService(
     private val router: TranslationRouter,
     /** 翻译开关（设置项）；null = 恒允许。 */
     private val isEnabled: (() -> Boolean)? = null,
-    /** 当前目标语言（BCP-47）。 */
-    private val targetLang: () -> String,
+    /** 当前目标语言（BCP-47）。公开：块翻译/条目翻译的 target 缺省取值需读设置（T4.2b2）。 */
+    val targetLang: () -> String,
 ) {
     /** 翻译一段文本。返回 null 表示「没有译文」，调用方保留原文。
      *  [target] 为任务级目标语言覆盖（MCP / UI 单次指定）；为空则用设置项目标语言。 */
@@ -159,7 +159,13 @@ class TranslationService(
         if (!isSupportedTarget(to)) return null
         val from = detectSourceLanguage(t)
         if (from == to) return null
-        return translateParagraph(router.resolve(), t, from = from, to = to)
+        val engine = router.resolve()
+        // T4.2b2 镜像逮语义漂移修对齐（2026-11-23）：引擎级不可用（Noop 兜底）→ 返回 null 让调用方
+        // 给「无可用引擎」note——此前 translateParagraph 单句保原文使全失败也返回原文串，被调用方
+        // 当译文落库（translated_md=原文），R1 可观测丢失；Flutter 侧 engine.translate null→null 同口径。
+        // 句级失败仍保原文拼接（翻译增强层不因一句拖垮整篇），两者分层不冲突。
+        if (engine is NoopTranslationEngine) return null
+        return translateParagraph(engine, t, from = from, to = to)
     }
 
     /** 逐条 cue 翻译：返回带 translation 的新列表。任一条失败不影响其它条；整体不可用时返回原文。

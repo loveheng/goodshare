@@ -3,7 +3,9 @@ name: goodshare-arch
 description: 拾贝 goodshare（Flutter 分享收集器+MCP）分层架构与无头（Human-AI 对称性）硬约束：UI 禁内联业务、写必走 ItemActionHandler 命令入口、防呆下沉动作层、CommandResult 回最新快照、executeAll 事务、FIFO 串行锁（挂 Repository）/乐观锁 version/耗时路径 Job 化、CommandActor 主体门控、跨端能力接口化。新增或修改写路径（命令/动作层/MCP 工具/摄入链路）、新页面分层、跨端平台能力前先读；设计 SSOT 见 docs/architecture/human-ai-parity.md。
 ---
 
-# goodshare 架构与写路径规范
+> ⛔ **已退役（2026-11-23 T5.6 切换点 A）**：本 skill 的 Dart 分层/`lib/` 目录约束随 Flutter 面退役失效（归档 tag `flutter-pre-retire`）。其语义等价物已平移到原生：写路径命令层 = `native/core/.../action`，架构护栏由 Gradle/lint 承担；对账基准 = `docs/architecture/human-ai-parity.md` + `docs/design/native-rewrite-eval.md`。本文仅作历史参考。
+
+# goodshare 架构与写路径规范（历史存档）
 
 **设计 SSOT = `docs/architecture/human-ai-parity.md`**（试金石、命令矩阵、并发机制的完整论证在那儿）。本 skill 只装三样文档里没有的东西：**落地锚点、踩坑口径、自查 / 反模式清单**。
 

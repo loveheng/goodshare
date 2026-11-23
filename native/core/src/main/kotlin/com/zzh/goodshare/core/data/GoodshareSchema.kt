@@ -392,8 +392,9 @@ object GoodshareSchema {
     }
 
     /**
-     * 打开入口（对应 sqflite openDatabase 语义）：读 user_version 分派 create/upgrade，
-     * 终点恒落 SCHEMA_VERSION，最后挂 onOpen（foreign_keys/busy_timeout）。降级 fail-closed。
+     * 打开入口（对应 sqflite openDatabase 语义）：读 user_version 分派 create/upgrade/同版本
+     * ensure 兜底，终点恒落 SCHEMA_VERSION，最后挂 onOpen（foreign_keys/busy_timeout）。
+     * 降级 fail-closed。
      */
     fun open(conn: Connection) {
         val current = conn.createStatement().use { st ->
@@ -406,8 +407,40 @@ object GoodshareSchema {
             current == 0 -> onCreate(conn)
             current < SCHEMA_VERSION -> onUpgrade(conn, current, SCHEMA_VERSION)
             current > SCHEMA_VERSION -> error("库版本 $current 高于应用支持 $SCHEMA_VERSION（降级禁入，fail-closed）")
+            else -> onSameVersion(conn)
         }
         onOpen(conn)
+    }
+
+    /**
+     * 同版本开口（current == SCHEMA_VERSION）兜底：T1.2 裁决双索引 ensure（幂等）。
+     *
+     * T5.2 真机升级链实证盲区补齐：现网库 user_version=23 时框架 SQLiteOpenHelper
+     * onCreate/onUpgrade 均不触发（连 open() 本身都不被调用），裁决索引
+     * （idx_inbox_ai_visible / idx_templates_workspace——Dart 链仅升级路径 _ensure*
+     * 建、_createAll fresh 原无，T1.2 裁决 native 收敛「三态统一都有」）落到既有库只能走
+     * [onSameVersionOpen] 委派路径，否则 新装≡升级 同构不变量在真机被打破
+     * （10 表 114 行 diff 2 索引实测）。ensure 幂等已存在则跳过；仅兜底两枚裁决索引
+     * （fresh/既有库分叉面仅此，E1 黄金口径）。
+     */
+    private fun onSameVersion(conn: Connection) {
+        execute(conn, "CREATE INDEX IF NOT EXISTS idx_inbox_ai_visible ON inbox_items(ai_visible)")
+        execute(conn, "CREATE INDEX IF NOT EXISTS idx_templates_workspace ON templates(workspace_id)")
+    }
+
+    /**
+     * 同版本 ensure 委派入口（:app SQLiteOpenHelper onOpen 调用点）：框架对既有同版本库
+     * 只回调 onOpen——经本入口带版本守卫落裁决双索引（幂等，create/upgrade 路径已含时
+     * 重复执行无副作用）。DDL 单源仍在本文件（C3），调用方零 schema 知识。
+     */
+    fun onSameVersionOpen(conn: Connection) {
+        val current = conn.createStatement().use { st ->
+            st.executeQuery("PRAGMA user_version").use { rs ->
+                rs.next()
+                rs.getInt(1)
+            }
+        }
+        if (current == SCHEMA_VERSION) onSameVersion(conn)
     }
 }
 

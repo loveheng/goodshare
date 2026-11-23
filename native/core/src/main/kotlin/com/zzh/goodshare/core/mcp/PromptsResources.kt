@@ -130,15 +130,10 @@ fun listResources(repo: Repository): List<Map<String, Any?>> {
     val templates = repo.listTemplates()
     val out = mutableListOf<Map<String, Any?>>()
     for (it in items) {
-        // UNCERTAIN: 2026-11-21 preview 回退未对拍——Dart name 回退 = preview getter
-        // （rich_text titleToPlain/markdownToPlain，E4 缓办面，InboxItem.kt 缓办注记）；
-        // 此处降级取 humanTldr ?? rawContent 首行。T3.7 对照法对 name 字段差异复核，
-        // E4 preview 移植后替换。
-        val name = if (!it.humanTitle.isNullOrEmpty()) {
-            it.humanTitle!!
-        } else {
-            (it.humanTldr ?: it.rawContent?.lineSequence()?.firstOrNull() ?: "")
-        }
+        // resources/list name（T4.8 preview 回退收口，Dart prompts_resources.dart 逐字）：
+        // 有标题取标题原文（此处不剥壳），空标题回退 preview getter（titleToPlain/
+        // markdownToPlain 同库同函数 + 媒体占位符剥壳 + 空白归一 + 120 截断）。
+        val name = if (!it.humanTitle.isNullOrEmpty()) it.humanTitle!! else it.preview
         out.add(
             linkedMapOf(
                 "uri" to (K_RESOURCE_URI_PREFIX + it.id),

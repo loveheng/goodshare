@@ -65,6 +65,11 @@ object RichTextNative {
         return text
     }
 
+    /** Markdown 子集 → 块树模型（渲染入口，T4.8）：parse 管线（\r\n 归一 + R3 引用
+     *  定义预处理 + Rust 块解析）→ RichBlocks serde 解码（ast_json.dart 1:1）。
+     *  永不抛解析异常、永不丢内容（未知变体降级空段落——内容级降级在 Rust 侧）。 */
+    fun parseRichBlocks(markdown: String): List<RichBlock> = RichBlocks.decode(parseBlocks(markdown))
+
     /** 顶层媒体行 url 集合（lostMediaUrls 口径：**不递归引用块**——Dart mediaUrlsOf 的 switch
      *  无 Quote 分支，实然语义照录：引用块内媒体不进护城河资产集合）。 */
     fun topLevelMediaUrls(markdown: String): Set<String> {
@@ -103,6 +108,29 @@ object RichTextNative {
         return null
     }
 
+    /** 待办行纯文本递归扫描（Dart scanTodoTexts 口径镜像）：Quote 块**递归**——与
+     *  lostMediaUrls 顶层 only 的口径不对称属实然契约（渲染侧 Quote 内待办只读不可勾、
+     *  写侧照扫），禁统一。todo 项文本 = lines.map(inlineToPlain).join("\n")
+     *  （不 trim——TodoMark.hashOf 内部 trim，渲染侧 RichTodoRow 同口径）。
+     *  同文多行去重由调用方 GC 重算时执行（LinkedHashSet 保序）。 */
+    fun scanTodoTexts(markdown: String): List<String> {
+        val out = mutableListOf<String>()
+        walkTodo(parseRichBlocks(markdown), out)
+        return out
+    }
+
+    private fun walkTodo(blocks: List<RichBlock>, out: MutableList<String>) {
+        for (b in blocks) {
+            when (b) {
+                is RichBlock.ListBlock -> for (item in b.items) {
+                    if (item.done != null) out.add(item.lines.joinToString("\n") { inlineToPlain(it) })
+                }
+                is RichBlock.QuoteBlock -> walkTodo(b.children, out)
+                else -> {}
+            }
+        }
+    }
+
     /** [lostMediaUrls]（防冲刷护城河，markdown_subset.dart 逐字）：原文有而产出丢失的**顶层**
      *  行内媒体块 url 集合。非空 = AI 删了用户媒体资产 → 动作层拒绝整替。 */
     fun lostMediaUrls(originalMd: String, incomingMd: String): Set<String> {
@@ -110,6 +138,35 @@ object RichTextNative {
         if (original.isEmpty()) return emptySet()
         return original - topLevelMediaUrls(incomingMd)
     }
+
+    // ---- 纯文本通道（E4 preview；UniFFI 脚手架导出——扁平 C-ABI 桥未覆盖的函数走
+    // 兄弟仓生成绑定 uniffi.rich_text_uniffi，同一 .so 同一函数，零漂移）----
+
+    /** Markdown 子集 → 纯文本（rtMarkdownToPlain，Dart markdownToPlain 同库同函数）。 */
+    fun markdownToPlain(markdown: String): String = uniffi.rich_text_uniffi.rtMarkdownToPlain(markdown)
+
+    /** 标题 → 纯文本（rtTitleToPlain，Dart titleToPlain 同库同函数）。 */
+    fun titleToPlain(source: String): String = uniffi.rich_text_uniffi.rtTitleToPlain(source)
+
+    /** 首个行内媒体块（ContentCard 卡面口径：顶层块序扫描，仅 Image/Video，音频不进卡面；
+    *  引用块内媒体不参与——与 Dart 卡片遍历 parse 顶层结果同语义）。 */
+    fun firstInlineMedia(markdown: String): InlineMedia? {
+        for (e in parseBlocks(markdown)) {
+            val url = mediaUrlOf(e) ?: continue
+            when (entryName(e)) {
+                "Image" -> return InlineMedia(url = url, isImage = true, isVideo = false)
+                "Video" -> return InlineMedia(url = url, isImage = false, isVideo = true)
+            }
+        }
+        return null
+    }
+
+    /** 卡面行内媒体（ContentCard 消费面）。 */
+    data class InlineMedia(
+        val url: String,
+        val isImage: Boolean,
+        val isVideo: Boolean,
+    )
 
     // ---- parse 管线（Dart MarkdownSubsetParser.parse 的 Dart 侧前置对位）----
 

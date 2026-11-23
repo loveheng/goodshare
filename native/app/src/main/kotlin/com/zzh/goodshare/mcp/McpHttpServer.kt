@@ -80,29 +80,32 @@ class McpHttpServer(
         try {
             socket.use { s ->
                 s.soTimeout = 90_000 // sampling 90s 窗口兜底
-                val reader = BufferedReader(InputStreamReader(s.getInputStream(), Charsets.UTF_8))
-                val requestLine = reader.readLine() ?: return
+                val ins = s.getInputStream()
+                val requestLine = readLine(ins) ?: return
                 val parts = requestLine.split(' ')
                 if (parts.size < 2) return
                 val method = parts[0]
                 val path = parts[1]
                 val headers = mutableMapOf<String, String>()
                 while (true) {
-                    val h = reader.readLine() ?: break
+                    val h = readLine(ins) ?: break
                     if (h.isEmpty()) break
                     val idx = h.indexOf(':')
                     if (idx > 0) headers[h.substring(0, idx).trim().lowercase()] = h.substring(idx + 1).trim()
                 }
+                // body 按字节读（Content-Length 单位是字节）——若按字符读，含非 ASCII 的请求体
+                // 永远读不满（字节>字符），服务端阻塞到 soTimeout，响应永不写出（T4.9 delete_item
+                // 真机观察项根因）；字节级读同时消除 BufferedReader 预读吞 body 的隐患。
                 val len = headers["content-length"]?.toIntOrNull() ?: 0
                 val body = if (len > 0) {
-                    val buf = CharArray(len)
+                    val buf = ByteArray(len)
                     var read = 0
                     while (read < len) {
-                        val n = reader.read(buf, read, len - read)
+                        val n = ins.read(buf, read, len - read)
                         if (n < 0) break
                         read += n
                     }
-                    String(buf, 0, read)
+                    String(buf, 0, read, Charsets.UTF_8)
                 } else ""
 
                 // ① Origin 校验（DNS-rebinding 防护；先于鉴权——Dart 同序）
@@ -234,6 +237,19 @@ class McpHttpServer(
             } catch (_: Exception) {
             }
         }
+    }
+
+    /** 字节级读一行（CRLF/LF 结尾，UTF-8 解码）——不做预读缓冲，保证后续 body 字节不被吞。 */
+    private fun readLine(ins: java.io.InputStream): String? {
+        val buf = ArrayList<Byte>(64)
+        while (true) {
+            val b = ins.read()
+            if (b < 0) return null
+            if (b == '\n'.code) break
+            buf.add(b.toByte())
+        }
+        if (buf.isNotEmpty() && buf.last() == '\r'.code.toByte()) buf.removeAt(buf.size - 1)
+        return String(buf.toByteArray(), Charsets.UTF_8)
     }
 
     private fun sseHeaders(): String =

@@ -132,22 +132,27 @@ class McpForegroundService : Service() {
             setReferenceCounted(false)
             acquire()
         }
+        // startForeground 立即（canonical）：任何 startForegroundService→onCreate 即达前台，
+        // 消除 enable 失败路径 stopService 抢跑的 ForegroundServiceDidNotStartInTime 崩溃面（T4.7 实录）
+        startForeground(ForegroundCoordinator.NOTIFY_ID, currentNotification())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        startForeground(ForegroundCoordinator.NOTIFY_ID, currentNotification()) // 持有者可能已变：重渲染
+        return START_STICKY
+    }
+
+    private fun currentNotification(): Notification {
         val tag = if (ForegroundCoordinator.holders.contains(ForegroundKeys.MCP_TAG)) {
             ForegroundKeys.MCP_FG_CHANNEL_ID
         } else {
             ForegroundKeys.FG_CHANNEL_ID
         }
-        val spec = ForegroundCoordinator.specs[tag] ?: ForegroundCoordinator.specs.values.firstOrNull()
-        val notification = if (spec != null) {
-            ForegroundCoordinator.let { runCatching { notifyViaCoordinator(spec) }.getOrElse { fallbackNotification(tag, spec) } }
-        } else {
-            fallbackNotification(tag, FgSpec(tag, "拾贝", "后台任务运行中"))
-        }
-        startForeground(ForegroundCoordinator.NOTIFY_ID, notification)
-        return START_STICKY
+        val spec = ForegroundCoordinator.specs[tag]
+            ?: ForegroundCoordinator.specs.values.firstOrNull()
+            ?: FgSpec(ForegroundKeys.FG_CHANNEL_ID, "拾贝", "后台任务运行中")
+        return runCatching { notifyViaCoordinator(spec) }
+            .getOrElse { notifyViaCoordinator(FgSpec(ForegroundKeys.FG_CHANNEL_ID, "拾贝", "后台任务运行中")) }
     }
 
     private fun notifyViaCoordinator(spec: FgSpec): Notification {
@@ -182,7 +187,6 @@ class McpForegroundService : Service() {
         }
     }
 
-    private fun fallbackNotification(tag: String, spec: FgSpec): Notification = notifyViaCoordinator(spec)
 
     override fun onBind(intent: Intent?): android.os.IBinder? = null
 

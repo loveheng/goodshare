@@ -1,17 +1,18 @@
 ---
 status: active
-updated: 2026-10-15
+updated: 2026-11-23
 ---
 
 # 自更新与热更指南
 
-拾贝的更新体系分三层，按需启用：
+> 原生单版本口径（2026-11-23 切换点 A，Flutter 面退役）；Dart 热更（Shorebird）层已随退役移除。
+
+拾贝的更新体系分两层，按需启用：
 
 | 层 | 机制 | 改什么 |
 |---|---|---|
 | 应用内自更新 | app 检查远程清单 → 下载 APK（带进度 + SHA-256 校验）→ 拉起系统安装器 | 一切（整包） |
 | 配置热更 | 清单里的 `config` 段随检查更新下发并缓存 | 公告、MCP instructions、功能开关 |
-| Shorebird | Dart 代码补丁，不重装生效（可选，需账号） | 仅 Dart 逻辑/UI |
 
 ## 1. 更新源托管（应用内自更新 + 配置热更）
 
@@ -28,10 +29,11 @@ updated: 2026-10-15
 适合作为常驻更新源。前置：Cloudflare 后台对该 bucket 开启「公开访问」并绑定自定义域（如 `update.example.com`），确保 `https://<域>/updates/...` 可公开 GET。
 
 1. 准备仓库根 `.env`（参考 `.env.example`）：填 `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` / `R2_PUBLIC_DOMAIN` / `REMOTE_PREFIX`（多 app 共用同一 bucket 时必须按 app 隔离，如 `updates/goodshare`，见文末注意事项）。无需额外 CLI（上传由 `scripts/upload-r2.mjs` 用 Node 内置模块完成；脚本读取优先级：根 `.env` > `scripts/.env`）。
-2. 仓库根执行：`bash scripts/release-r2.sh`（可选 `--commit` 把清单纳入版本管理）。
-   脚本自动：读取 `pubspec.yaml` 版本 → `flutter build apk --release`（整包，跨 ABI 兜底）→ 算 sha256 → 生成 `updates/goodshare-update.json` → 用 `aws s3 cp`（R2 endpoint）上传 apk + json。
-3. 脚本末尾打印「更新源 URL」，形如 `https://update.example.com/updates`，填进 App「更新」页。
-   - `release-r2.sh` 已在 `flutter build` 时通过 `--dart-define=UPDATE_SOURCE_URL=...` 把该源编进 APK，因此**装上即自带默认更新源，首次无需手动填**；App「更新」页仍可手动改源覆盖。
+2. 构建原生 release 包：`cd native && ./gradlew assembleRelease`（产物 `native/app/build/outputs/apk/release/app-release.apk`，arm64-v8a，版本号取 `native/app/build.gradle.kts` 的 `versionCode/versionName`）。
+   然后算 sha256 → 生成 `updates/goodshare-update.json`（格式见下节）→ 用 `node scripts/upload-r2.mjs`（读根 `.env`）上传 apk + json 到 R2。
+3. 得到「更新源 URL」，形如 `https://update.example.com/updates`，填进 App「设置 → 关于 → 检查更新 → 更新源」（KV `flutter.update_source_url`）。
+   - 原生版默认更新源为空串（无 Flutter 时代的 `--dart-define` 编译期注入），**首次需手动填源一次**，其后持久化保留；这是迁移的实然注记（parity-checklist 更新体系行）。
+   - 历史 Flutter 发布链（`scripts/release-r2.sh` 的 `flutter build` + `--dart-define`）已随 2026-11-23 切换点 A 退役（归档 tag `flutter-pre-retire`），脚本保留但标注勿用。
 
 > `r2.dev` 默认公开域有限速，不建议作生产更新源；生产请绑定自定义域（自定义域免 egress 流量费）。`R2_PUBLIC_DOMAIN` 与 `REMOTE_PREFIX` 共同决定最终 URL 与 App 端源地址，务必一致。
 >
@@ -62,7 +64,7 @@ updated: 2026-10-15
 }
 ```
 
-- `versionCode` 与 `pubspec.yaml` 的 `+N` 比较，**大于**才提示更新
+- `versionCode` 与原生 `native/app/build.gradle.kts` 的 `versionCode`（如 8071）比较，**大于**才提示更新
 - `sha256` 生成：`sha256sum app-release.apk`
 - `applicationId`：清单声明归属的应用（`release-r2.sh` 发布时自动写入）。客户端拉取清单与下载前都会与当前应用包名比对，**不一致直接拒用**（连 `config` 段也不应用）——多 app 共用同一更新托管（如同一个 R2 桶）时防「串包」：装到来路不明的 app、或把别人的公告/MCP 指令/功能开关当成自己的配置。旧格式清单无此字段时放行（向后兼容），完整性仍由 `sha256` 兜底
 - `config.mcpInstructions` 非空时会覆盖 MCP `initialize` 返回的服务说明（下次客户端连接生效）
@@ -71,7 +73,7 @@ updated: 2026-10-15
 ### config.slogans（文青风口号热更）
 
 `config.slogans` 是可选 map，按落点 key（`splash` / `empty` / `about` /
-`detailFooter`）覆盖 App 内四处文青风口号的文案（`lib/ui/slogans.dart` 消费）。
+`detailFooter`）覆盖 App 内四处文青风口号的文案（原生 `native/app/.../ui/components/Slogans.kt` 消费，随 `RemoteConfigStore` 缓存）。
 
 - `splash`：首页「全部」**空态欢迎语**（原拟作启动闪屏，已改为融入主界面空态，无独立遮罩页）
 - `empty`：各**类型页空态引导**
@@ -118,30 +120,14 @@ manifest 格式（原仓库内样例 `updates/llm-manifest.json`，已无消费�
 ### 发布流程
 
 ```bash
-flutter build apk --release           # 模板默认用 debug 签名，个人使用可用；正式分发请配 release 签名
-cp build/app/outputs/flutter-apk/app-release.apk <更新源目录>/
-sha256sum build/app/outputs/flutter-apk/app-release.apk
-# 编辑 goodshare-update.json 的 versionCode/versionName/sha256/changelog
+cd native && ./gradlew assembleRelease   # 产物 app/build/outputs/apk/release/app-release.apk（arm64-v8a）
+cp app/build/outputs/apk/release/app-release.apk <更新源目录>/app-release.apk
+sha256sum app/build/outputs/apk/release/app-release.apk
+# 编辑 updates/goodshare-update.json 的 versionCode/versionName/sha256/changelog/applicationId
 git add . && git commit && git push   # gitee raw 即时生效
 ```
 
-## 2. Shorebird 代码热更（可选）
-
-效果：Dart 代码补丁（UI/逻辑修复）免重装秒级生效；原生/插件/manifest 变更仍需走整包自更新。
-
-前置：注册 shorebird.dev 账号；**注意 api.shorebird.dev 在国内部分网络不可直连**（2026-09-27 实测 TLS 握手失败），需自备代理。
-
-```bash
-# 安装 CLI（官方脚本，本机 2026-09-27 实测 404，以下载 release 包方式为准：
-#   https://github.com/shorebirdtech/shorebird/releases 下载对应平台包解压到 ~/.shorebird/bin）
-shorebird doctor
-shorebird login                        # 浏览器授权
-shorebird init                         # 在本仓库执行，生成 shorebird.yaml
-shorebird release --flavor main -t lib/main.dart   # 用 shorebird 构建 release（替代 flutter build apk --release）
-shorebird patch --flavor main -t lib/main.dart     # 改完 Dart 后推补丁，设备端自动生效
-```
-
-接入后日常迭代分工：**改 Dart → shorebird patch**；改插件/权限/原生 → 走上面整包自更新流程。
+> 原「Dart 代码热更（Shorebird）」节随 2026-11-23 切换点 A 删除（Flutter 退役，Dart 补丁机制无对应面）；原生无字节码热更，迭代走整包自更新。历史说明见归档 tag `flutter-pre-retire`。
 
 ## 安全提示
 

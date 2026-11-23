@@ -2,5 +2,13 @@
 <resources>
     <!-- Material.NoActionBar：避免继承框架默认主题自带 ActionBar（shiguang lesson：
          冷启动顶栏压内容裁顶）；edge-to-edge 由 MainActivity enableEdgeToEdge 启用。 -->
-    <style name="Theme.GoodshareNative" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- windowBackground 恒定暗色（ui-design §2.1）：防冷启动白闪（Compose surface 接管前的一帧）。 -->
+    <style name="Theme.GoodshareNative" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <!-- 品牌 splash（T4.15）：鹦鹉螺兼启动图标（品牌资产注记的落地形态）+
+             多任务卡全遮兜底屏——VaultSecureGate 对保险箱语境 setRecentsScreenshotEnabled(false)
+             后，系统 Recents 显示本 splash = 鹦鹉螺品牌图全遮（非模糊非空白）。 -->
+        <item name="android:windowSplashScreenBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_nautilus</item>
+    </style>
 </resources>

@@ -1,4 +1,6 @@
 #!/bin/bash
+# ⛔ 已退役（2026-11-23 T5.6 切换点 A）：Flutter 面物理退役（tag flutter-pre-retire），
+# 构建命令见 .agents/skills/goodshare-native-workflow/SKILL.md（cd native && ./gradlew assemble*），本脚本勿用。
 # build-apk — 拾贝 Android 编译脚本（默认 debug 包；--release/--abi 出设备 release 分包，--fat 整包）
 #
 # toolbox-script

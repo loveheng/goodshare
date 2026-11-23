@@ -11,4 +11,4 @@
 
 冲突裁决链：`context/epics/<epic>/memory.md` 显式决策 ＞ 项目 skill ＞ 通用规约（详见全局 dev-loop skill）。
 
-项目一句话：**拾贝（goodshare）**——Flutter 分享收集器（Android 首发，预留 iOS/鸿蒙），内嵌 Streamable HTTP MCP 服务，桌面 AI 客户端经 `mcp-bridge/stdio-bridge.mjs` 或直连读取收集内容。
+项目一句话：**拾贝（goodshare）**——原生 Android 分享收集器（Kotlin+Compose，单版本；2026-11-23 Flutter 面已退役，归档 tag `flutter-pre-retire`），内嵌 Streamable HTTP MCP 服务，桌面 AI 客户端经 `mcp-bridge/stdio-bridge.mjs` 或 goodhub 网关读取收集内容。

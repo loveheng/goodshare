@@ -967,4 +967,91 @@ class ItemActionHandlerTest {
         }
         assertEquals(ActionErrorCode.FORBIDDEN, e.code)
     }
+
+    // ───────── AI 写回会话态（test/ai_session_test.dart 动作层 5 例镜像，T4.16；SSOT=behavior/e4-ai-diff.md） ─────────
+
+    /** Dart seeded 对位：pending 会话 + 基线 + ai_revisions 快照。 */
+    private fun aiSeeded(repo: Repository, baseline: String? = "人类原文"): InboxItem {
+        val it = repo.add(
+            InboxItem(
+                itemType = InboxItem.TYPE_NOTE,
+                humanMd = "AI 版",
+                createdAt = System.currentTimeMillis(),
+            ),
+        )
+        repo.update(
+            it.id!!,
+            mapOf(
+                "human_md_baseline" to baseline,
+                "doc_meta_json" to """{"ai_session_state":"pending"}""",
+            ),
+        )
+        repo.insertAiRevision(it.id!!, "AI 版")
+        return repo.byId(it.id!!)!!
+    }
+
+    @Test
+    fun `ai_session 还原 human_md 基线 态转 restored 基线保留`() {
+        val (repo, _) = newPair()
+        val handler = ItemActionHandler(repo)
+        val it = aiSeeded(repo)
+        handler.execute(AiSessionCommand(it.id!!, phase = AiSessionPhase.restored))
+        val after = repo.byId(it.id!!)!!
+        assertEquals("人类原文", after.humanMd)
+        assertEquals("人类原文", after.humanMdBaseline)
+        assertEquals("restored", after.aiSessionState)
+    }
+
+    @Test
+    fun `ai_session 恢复 AI 改动 human_md 取 ai_revisions 最新条（恢复源不在 Meta）`() {
+        val (repo, _) = newPair()
+        val handler = ItemActionHandler(repo)
+        val it = aiSeeded(repo)
+        handler.execute(AiSessionCommand(it.id!!, phase = AiSessionPhase.restored))
+        handler.execute(AiSessionCommand(it.id!!, phase = AiSessionPhase.pending))
+        val after = repo.byId(it.id!!)!!
+        assertEquals("AI 版", after.humanMd)
+        assertEquals("pending", after.aiSessionState)
+    }
+
+    @Test
+    fun `ai_session 接管闭环 基线置 null 当前文本落库 态 idle`() {
+        val (repo, _) = newPair()
+        val handler = ItemActionHandler(repo)
+        val it = aiSeeded(repo)
+        handler.execute(AiSessionCommand(it.id!!, phase = AiSessionPhase.idle, humanMd = "手改版"))
+        val after = repo.byId(it.id!!)!!
+        assertEquals("手改版", after.humanMd)
+        assertNull(after.humanMdBaseline, "闭环必须清空基线，否则下次 auto 首捕不触发")
+        assertEquals("idle", after.aiSessionState)
+    }
+
+    @Test
+    fun `ai_session 无基线时还原 恢复一律拒绝（不变量下沉动作层）`() {
+        val (repo, _) = newPair()
+        val handler = ItemActionHandler(repo)
+        val it = aiSeeded(repo, baseline = null)
+        val e1 = assertThrows(ActionException::class.java) {
+            handler.execute(AiSessionCommand(it.id!!, phase = AiSessionPhase.restored))
+        }
+        val e2 = assertThrows(ActionException::class.java) {
+            handler.execute(AiSessionCommand(it.id!!, phase = AiSessionPhase.pending))
+        }
+        assertEquals(ActionErrorCode.INVALID_REQUEST, e1.code)
+        assertEquals(ActionErrorCode.INVALID_REQUEST, e2.code)
+    }
+
+    @Test
+    fun `ai_session AI 主体不得操作会话态（越权在动作层拦截）`() {
+        val (repo, _) = newPair()
+        val handler = ItemActionHandler(repo)
+        val it = aiSeeded(repo)
+        val e = assertThrows(ActionException::class.java) {
+            handler.execute(
+                AiSessionCommand(it.id!!, phase = AiSessionPhase.idle),
+                actor = CommandActor.ai,
+            )
+        }
+        assertEquals(ActionErrorCode.FORBIDDEN, e.code)
+    }
 }

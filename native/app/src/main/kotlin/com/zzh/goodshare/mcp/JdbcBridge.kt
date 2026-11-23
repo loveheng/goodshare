@@ -133,8 +133,20 @@ private class FrameworkStatement(private val db: SQLiteDatabase) : java.sql.Stat
         FrameworkResultSet(db.rawQuery(sql, null))
 
     override fun executeUpdate(sql: String): Int {
-        execSqlSmart(sql)
-        return 0
+        // DML 走 compileStatement 回真行数（同 PreparedStatement 通道）；DDL/PRAGMA 走智能执行回 0
+        val head = sql.trimStart().uppercase()
+        if (head.startsWith("PRAGMA") || head.startsWith("CREATE") ||
+            head.startsWith("DROP") || head.startsWith("ALTER")
+        ) {
+            execSqlSmart(sql)
+            return 0
+        }
+        val st: SQLiteStatement = db.compileStatement(sql)
+        return try {
+            st.executeUpdateDelete()
+        } finally {
+            st.close()
+        }
     }
 
     /** DDL/PRAGMA 兼容口（GoodshareSchema.createAll 走 Statement.execute 逐句建面）。 */
@@ -249,6 +261,8 @@ private class FrameworkPreparedStatement(
         val st: SQLiteStatement = db.compileStatement(sql)
         return try {
             binds.forEachIndexed { i, v -> bindTo(st, i + 1, v) }
+            // 行数必须回真值：动作层 repo.update 以 n>0 判成功（n=0 → 版本冲突误报），
+            // 恒 0 = 写真落库但全量报冲突（JdbcBridge 真机实录 2026-11-22，桌面真 JDBC 不可见）。
             if (sql.trimStart().startsWith("INSERT", ignoreCase = true) ||
                 sql.trimStart().startsWith("UPDATE", ignoreCase = true) ||
                 sql.trimStart().startsWith("DELETE", ignoreCase = true)
@@ -256,8 +270,8 @@ private class FrameworkPreparedStatement(
                 st.executeUpdateDelete()
             } else {
                 st.execute()
+                0
             }
-            0
         } finally {
             st.close()
         }

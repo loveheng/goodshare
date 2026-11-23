@@ -32,9 +32,9 @@ cd native && ./gradlew :core:test
 # 双包构建（release 含 R8；debug key 签名与 Flutter 侧同源，#9 同签名门禁依赖点）
 cd native && ./gradlew :app:assembleDebug :app:assembleRelease
 
-# 真机装骨架包（applicationId 带 .native 后缀与生产包隔离，E5 摘除换同包名升级链）
+# 真机装包（T5.2 起终态包同包名 com.zzh.goodshare——覆盖装升级链，versionCode 8071）
 adb install -r native/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.zzh.goodshare.native/com.zzh.goodshare.MainActivity
+adb shell am start -n com.zzh.goodshare/com.zzh.goodshare.MainActivity
 ```
 
 ## 布局与纪律

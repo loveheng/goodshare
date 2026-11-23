@@ -1,0 +1,130 @@
+package com.zzh.goodshare.core.composer
+
+/** 光标所在行当前档位（0 正文 / 1 一级 / 2 二级）——胶囊「格式 · 二级标题」依据。 */
+fun quickNoteLevelAt(s: QuickNoteSpans, caret: Int): Int {
+    for (r in s.levelRuns) {
+        if (r.level > 0 && caret >= r.start && caret <= r.end) return r.level
+    }
+    return 0
+}
+
+/** 光标所在行的区间 (start, end)（不含行尾 '\n'）；越界返回 null。行级动作（回车起新项 /
+ *  行首退格出列 / 勾选翻转）共用同一「找行」口径，避免各写一遍造成行为漂移。 */
+fun quickNoteLineRangeAt(s: QuickNoteSpans, caret: Int): Pair<Int, Int>? {
+    if (caret < 0 || caret > s.plain.length) return null
+    for (l in lineRanges(s.plain)) {
+        if (caret >= l.start && caret <= l.end) return l.start to l.end
+    }
+    return null
+}
+
+/** 该行**首**是否有列表 run（行身份 = run 首行；续行被吞入既有 run，start 不落在本行
+ *  故返回 null）。 */
+fun quickNoteListRunAt(s: QuickNoteSpans, lineStart: Int): SpanListRun? =
+    s.listRuns.firstOrNull { it.start == lineStart }
+
+/** 在 [offset] 拆段（媒体插入用）：runs/levels 按区间分配到两侧。
+ *  行级 run 被拆时：档位留**上侧**（与回车语义一致）；offset 恰在行首 → 档位随原行（下侧）走。
+ *  codeRuns 不拆（派生视图，两侧重派生时重建）。 */
+fun splitQuickNoteSpansAt(s: QuickNoteSpans, offsetRaw: Int): Pair<QuickNoteSpans, QuickNoteSpans> {
+    val offset = offsetRaw.coerceIn(0, s.plain.length)
+    val leftLevels = mutableListOf<SpanLevelRun>()
+    val rightLevels = mutableListOf<SpanLevelRun>()
+    for (r in s.levelRuns) {
+        if (offset >= r.start && offset < r.end) {
+            // 拆行内：offset>行首 → 上侧留档；offset==行首 → 随原行下移
+            if (offset > r.start) leftLevels.add(SpanLevelRun(r.start, offset, r.level))
+        } else if (offset >= r.end) {
+            leftLevels.add(r)
+        } else {
+            rightLevels.add(SpanLevelRun(r.start - offset, r.end - offset, r.level))
+        }
+    }
+    val leftLists = mutableListOf<SpanListRun>()
+    val rightLists = mutableListOf<SpanListRun>()
+    for (r in s.listRuns) {
+        if (offset >= r.start && offset < r.end) {
+            if (offset > r.start) {
+                leftLists.add(SpanListRun(r.start, offset, r.kind, r.done))
+            }
+        } else if (offset >= r.end) {
+            leftLists.add(r)
+        } else {
+            rightLists.add(SpanListRun(r.start - offset, r.end - offset, r.kind, r.done))
+        }
+    }
+    val left = QuickNoteSpans(
+        plain = s.plain.substring(0, offset),
+        runs = s.runs.filter { it.start < offset }.map { r ->
+            InlineRun(r.start, minOf(r.end, offset), r.mark, r.url)
+        }.toMutableList(),
+        levelRuns = leftLevels,
+        listRuns = leftLists,
+    )
+    val right = QuickNoteSpans(
+        plain = s.plain.substring(offset),
+        runs = s.runs.filter { it.end > offset }.map { r ->
+            InlineRun(if (r.start > offset) r.start - offset else 0, r.end - offset, r.mark, r.url)
+        }.toMutableList(),
+        levelRuns = rightLevels,
+        listRuns = rightLists,
+    )
+    return left to right
+}
+
+/** 相邻文本段拼接（删媒体合并用）：[b] 追加进 [a]，runs/levels/lists 平移 b 侧坐标。 */
+fun mergeQuickNoteSpansInto(a: QuickNoteSpans, b: QuickNoteSpans) {
+    val d = a.plain.length
+    a.plain += b.plain
+    a.runs.addAll(b.runs.map { r -> InlineRun(r.start + d, r.end + d, r.mark, r.url) })
+    a.levelRuns.addAll(b.levelRuns.map { r -> SpanLevelRun(r.start + d, r.end + d, r.level) })
+    a.listRuns.addAll(b.listRuns.map { r -> SpanListRun(r.start + d, r.end + d, r.kind, r.done) })
+}
+
+/** 把已解析的片段 [frag] 插入 [target]（替换 [at, replaceEnd) 区间），全维度合并
+ *  runs/levels/lists 坐标——「导入 md」弹框专用：剪贴板文本 → seedTextTruth → 插入
+ *  当前段光标处（或替换选区）。行级/列表 runs 直接按 old→new 文本全量重 snap；调用方
+ *  随后须 deriveLineRuns（adjust* 只搬既有 run、从不新建，片段带来的新行身份只能靠派生）。 */
+fun insertSeededSpans(target: QuickNoteSpans, frag: QuickNoteSpans, at: Int, replaceEndRaw: Int = -1) {
+    val replaceEnd = (if (replaceEndRaw < 0) at else replaceEndRaw).coerceIn(at, target.plain.length)
+    val insertLen = frag.plain.length
+    val newPlain = target.plain.replaceRange(at, replaceEnd, frag.plain)
+
+    // 既有行内 runs 按窗 [at, replaceEnd) 随动（删窗内 / 移其后 / 交叠裁剪）
+    val shiftedExisting = adjustRuns(target.runs, at, replaceEnd, insertLen)
+    // 片段行内 runs 平移 at 后并入（落在插入区，不与既有重叠）
+    val fragRuns = frag.runs.map { r -> InlineRun(r.start + at, r.end + at, r.mark, r.url) }
+    target.runs.clear()
+    target.runs.addAll(shiftedExisting)
+    target.runs.addAll(fragRuns)
+
+    // 行级/列表 runs 全量重 snap（oldText 必须在覆盖 plain 之前捕获）
+    val existingLevels = adjustQuickNoteLevelRuns(target.levelRuns, target.plain, newPlain)
+    val existingLists = adjustQuickNoteListRuns(target.listRuns, target.plain, newPlain)
+    target.levelRuns.clear()
+    target.levelRuns.addAll(existingLevels)
+    target.levelRuns.addAll(frag.levelRuns.map { r -> SpanLevelRun(r.start + at, r.end + at, r.level) })
+    target.listRuns.clear()
+    target.listRuns.addAll(existingLists)
+    target.listRuns.addAll(frag.listRuns.map { r -> SpanListRun(r.start + at, r.end + at, r.kind, r.done) })
+    target.plain = newPlain
+}
+
+/** 有序列表项的**序号表**（run 首行偏移 → 序号）：同一连续组从 1 递增，遇到非有序 run
+ *  即断组归零——与详情页「每个 ListBlock 独立从 1 重排」同口径。
+ *  ⚠ 必须按 **run**（而非文本行）推算：多行列表项的续行不产生 run，若按行扫描会在
+ *  续行处误判断组，把后续项重新从 1 编起（`1. 甲 / 续行 / 2. 乙` 会退化成 `1. / 1.`）。 */
+fun quickNoteOrderedOrdinals(runs: List<SpanListRun>): Map<Int, Int> {
+    val sorted = runs.sortedBy { it.start }
+    val out = mutableMapOf<Int, Int>()
+    var n = 0
+    for (r in sorted) {
+        if (r.kind != SpanListKind.ORDERED) {
+            n = 0 // 断组：下一个有序项重新开始
+            continue
+        }
+        n++
+        out[r.start] = n
+    }
+    return out
+}

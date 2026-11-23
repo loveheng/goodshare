@@ -3,7 +3,9 @@ name: goodshare-ui
 description: 拾贝 goodshare（Flutter 分享收集器+MCP）UI 层规范事实源：视觉令牌（Insets/Radii/吸附规则）、渲染性能与生命周期、异步加载三态、沉浸式与多设备避让、交互反馈、Local-first 拉齐、导航/双态/组件硬约束。新增或改版页面、组件、BottomSheet、样式前先读本 skill + docs/project/ui-design.md；写路径/分层/并发见 goodshare-arch，生命周期与内存见 goodshare-mobile。
 ---
 
-# goodshare UI 规范
+> ⛔ **已退役（2026-11-23 T5.6 切换点 A）**：本 skill 的 Flutter Widget/Insets 规范随 Flutter 面退役失效（归档 tag `flutter-pre-retire`）。原生 UI 令牌与组件事实源 = `native/app/src/main/kotlin/com/zzh/goodshare/ui/` + `docs/design/native-rewrite/behavior/e4-*.md` + `docs/project/ui-design.md`；本文仅作历史参考。
+
+# goodshare UI 规范（历史存档）
 
 视觉 / 导航 / 组件单一事实源在 `docs/project/ui-design.md`。本 skill 只装**文档里没有的落地口径**（令牌常量、吸附规则、性能纪律、避让与反馈），改动以该文档为权威。
 **UI 侧的写路径 / 分层 / 并发不在这里** → `goodshare-arch`；**生命周期 / 内存 / Vault 不在这里** → `goodshare-mobile`。

@@ -40,7 +40,8 @@ class AppDbOpenHelper(context: Context, name: String = "goodshare.db") :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // open 按 user_version 现值自路由分段迁移（<23→upgrade；≥23 no-op 兜底）
+        // open 按 user_version 现值自路由分段迁移（<23→upgrade；=23 同版本 ensure 兜底——
+        // T5.2 真机升级链实证：裁决双索引经此路径落到既有库，新装≡升级同构恢复）
         GoodshareSchema.open(FrameworkJdbcConnection(db))
     }
 
@@ -52,33 +53,18 @@ class AppDbOpenHelper(context: Context, name: String = "goodshare.db") :
     override fun onOpen(db: SQLiteDatabase) {
         super.onOpen(db)
         db.execSQL("PRAGMA foreign_keys = ON")
+        // T5.2 真机升级链实证：框架对既有同版本库不回调 onCreate/onUpgrade（open() 不可达），
+        // T1.2 裁决双索引 ensure 经此处委派落既有库（版本守卫+幂等在 :core，C3 单源不漂移）
+        GoodshareSchema.onSameVersionOpen(FrameworkJdbcConnection(db))
     }
 }
 
-/** Binder 引擎进程级宿主：单连接制下 Repository/Engine 进程内单例
- *  （Binder 服务随调随起，onCreate 装配、onDestroy 摘除 emitter/dispose 语义）。
- *  字幕 documents 基路径 = filesDir/app_flutter（Flutter getApplicationDocumentsDirectory
- *  的 native 对位约定——E5 同包升级链下存量字幕可直读；E4 全量装配时统一）。 */
+/** Binder 引擎入口：进程级单例组合根已升格 [AppGraph]（T4.2 全量装配——UI/Binder
+ *  共用同一 Repository 单例，单连接制拍板）；本面保留 Binder 旧入口委派（Expand-Contract）。 */
 object McpEngineHost {
 
-    @Volatile
-    private var engine: McpEngine? = null
-
     fun engine(context: Context): McpEngine {
-        engine?.let { return it }
-        synchronized(this) {
-            engine?.let { return it }
-            val appContext = context.applicationContext
-            val helper = AppDbOpenHelper(appContext)
-            val conn = FrameworkJdbcConnection(helper.writableDatabase)
-            val repo = Repository(conn)
-            val handler = ItemActionHandler(repo)
-            val docsDir = File(appContext.filesDir, "app_flutter").absolutePath
-            val e = McpEngine(repo, handler = handler, docsDir = docsDir)
-            // §3.12 组合根接线：任务入队 → task_queued 广播（Binder onEvent + HTTP SSE 下行双承载）
-            repo.onTaskQueued = { e.notifyTaskQueued() }
-            engine = e
-            return e
-        }
+        AppGraph.init(context)
+        return AppGraph.mcpEngine
     }
 }

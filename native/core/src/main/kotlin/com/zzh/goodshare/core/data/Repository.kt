@@ -3,6 +3,7 @@ package com.zzh.goodshare.core.data
 import com.zzh.goodshare.core.model.InboxItem
 import com.zzh.goodshare.core.model.Template
 import com.zzh.goodshare.core.model.Workspace
+import java.io.File
 import java.sql.Connection
 
 /** 列表排序（2026-09-30：时光机降为主列表的「排序维度」）。orderBy 唯一定义处。 */
@@ -30,7 +31,16 @@ data class ItemEmbedding(val chunkIndex: Int, val dim: Int, val dtype: String, v
  * （调用方单线程写队列约束随 E3 平台层落），核心内无锁。事务内通知缓冲（_txnTouched/
  * _txnEnqueued）语义保形：事务提交后统一 flush。
  */
-class Repository(private val conn: Connection) {
+class Repository(
+    private val conn: Connection,
+    /**
+     * 快照编辑连接工厂（T5.3a 备份批）：VACUUM INTO 产物需**独立连接**打开编辑压实
+     * （SQLite VACUUM 只作用于连接的 main 库，无法经 ATTACH 达成）。桌面测试=DriverManager
+     * xerial；生产=框架 SQLiteDatabase.openDatabase 包装（AppGraph 注入）。未装配时
+     * snapshotTo fail-closed 报「快照通道未装配」——备份是显式功能，禁静默降级。
+     */
+    private val openSecondary: ((String) -> Connection)? = null,
+) {
 
     // ── 通知面（ChangeNotifier + itemChanges 流的同步对位） ──
     val itemChangeListeners = mutableListOf<(String) -> Unit>()
@@ -913,6 +923,135 @@ class Repository(private val conn: Connection) {
                 rs.getLong(1)
             }
         }
+
+    // ── 快照导出与恢复导入（备份批 T5.3a；test/s3_backup_test.dart 快照三例镜像） ──
+
+    /**
+     * 快照导出到 [dest]（lib/data/repository.dart snapshotTo 逐字镜像）：
+     * SQLite ≥3.22 门 → `VACUUM INTO ?` 至临时文件 → 独立连接打开快照 →
+     * 删 Vault 三连删（队列按 item_id 子查询 / 草稿按 target_id 前缀关联 / 本体）+
+     * 派生表整表清（item_embeddings / block_artifacts——可全量重算，备份只保护事实源）
+     * → VACUUM 压实（已删正文不得留在文件里）→ 成功才 rename 转正。
+     */
+    fun snapshotTo(dest: File): SnapshotResult {
+        // SQLite 版本门（3.22+ VACUUM INTO）：minSdk 34 系统库恒满足，保留照录为防御语义
+        val ver = conn.prepareStatement("SELECT sqlite_version() AS v").use { st ->
+            st.executeQuery().use { rs -> rs.next(); rs.getString("v") }
+        }
+        if (!sqliteVersionAtLeast(ver, 3, 22)) {
+            throw IllegalStateException("备份不可用：本机 SQLite $ver 过旧（备份需 3.22+）")
+        }
+        val opener = openSecondary
+            ?: throw IllegalStateException("快照通道未装配（Repository openSecondary 工厂未注入）")
+        val temp = File(dest.path + ".snap.part")
+        if (temp.exists()) temp.delete()
+        conn.prepareStatement("VACUUM INTO ?").use { st ->
+            st.setString(1, temp.path)
+            st.executeUpdate()
+        }
+        val snap = opener(temp.path)
+        try {
+            fun count(sql: String): Long =
+                snap.prepareStatement(sql).use { st ->
+                    st.executeQuery().use { rs -> rs.next(); rs.getLong(1) }
+                }
+            val vaultCount = count("SELECT COUNT(*) c FROM inbox_items WHERE is_vault = 1")
+            val embCount = count("SELECT COUNT(*) c FROM item_embeddings")
+            val blockArtCount = count("SELECT COUNT(*) c FROM block_artifacts")
+            if (vaultCount > 0 || embCount > 0 || blockArtCount > 0) {
+                val prevAutoCommit = snap.autoCommit
+                snap.autoCommit = false
+                try {
+                    // 先删依赖方（队列按 item_id 级联/草稿按 target_id 前缀 'edit:<itemId>:<field>'），再删本体
+                    fun ex(sql: String) = snap.createStatement().use { it.executeUpdate(sql) }
+                    ex("DELETE FROM ai_task_queue WHERE item_id IN (SELECT id FROM inbox_items WHERE is_vault = 1)")
+                    ex(
+                        "DELETE FROM drafts WHERE EXISTS (SELECT 1 FROM inbox_items v " +
+                            "WHERE v.is_vault = 1 AND drafts.target_id LIKE 'edit:' || v.id || ':%')"
+                    )
+                    ex("DELETE FROM inbox_items WHERE is_vault = 1")
+                    ex("DELETE FROM item_embeddings")
+                    ex("DELETE FROM block_artifacts")
+                    snap.commit()
+                } catch (e: Exception) {
+                    try {
+                        snap.rollback()
+                    } catch (_: Exception) {
+                        // 回滚失败不吞主异常
+                    }
+                    throw e
+                } finally {
+                    snap.autoCommit = prevAutoCommit
+                }
+                snap.createStatement().use { it.execute("VACUUM") } // 物理回收页：已删正文不得留在文件里
+            }
+            val kept = count("SELECT COUNT(*) c FROM inbox_items")
+            snap.close()
+            if (dest.exists()) dest.delete()
+            if (!temp.renameTo(dest)) throw IllegalStateException("快照转正失败（rename）：${temp.path}")
+            return SnapshotResult(itemCount = kept, vaultExcluded = vaultCount)
+        } catch (e: Exception) {
+            try {
+                snap.close()
+            } catch (_: Exception) {
+                // 主异常优先
+            }
+            throw e
+        }
+    }
+
+    /** 版本比较：按数字段比较避免字符串序误判（'3.9' vs '3.22'）。 */
+    private fun sqliteVersionAtLeast(ver: String, major: Int, minor: Int): Boolean {
+        val parts = ver.split('.').map { it.toIntOrNull() ?: 0 }
+        val maj = parts.getOrElse(0) { 0 }
+        val min = parts.getOrElse(1) { 0 }
+        return maj > major || (maj == major && min >= minor)
+    }
+
+    /**
+     * 从快照文件 [src] 全量恢复（lib/data/repository.dart restoreFrom 逐字镜像；
+     * §5 设计：云端为源，本地被整体替换）。ATTACH + 单事务 DELETE+INSERT FROM 六表
+     * （含工作区两表=用户事实数据；rowid 随 INSERT...SELECT 保留——FTS5 外容表映射依赖），
+     * 中途失败整体回滚；派生向量随事实源一起失效归零；stale 产物文件事务外删盘（不随回滚）。
+     */
+    fun restoreFrom(src: File): RestoreResult {
+        // 恢复即清的文件侧准备：先收本地产物文件路径——事务内清行后文件路径无从再查
+        val staleArtifactFiles = blockArtifacts.allFilePaths()
+        conn.prepareStatement("ATTACH DATABASE ? AS gs_backup").use { st ->
+            st.setString(1, src.path)
+            st.executeUpdate()
+        }
+        try {
+            transaction { _ ->
+                for (t in listOf(
+                    "inbox_items",
+                    "ai_task_queue",
+                    "daily_metrics",
+                    "drafts",
+                    "workspaces",
+                    "workspace_items",
+                )) {
+                    conn.createStatement().use { st ->
+                        st.executeUpdate("DELETE FROM $t")
+                        st.executeUpdate("INSERT INTO $t SELECT * FROM gs_backup.$t")
+                    }
+                }
+                // 派生向量随本地事实源一起失效（快照里本就没有；旧向量指向恢复前条目）→ 清空待重算
+                conn.createStatement().use { st ->
+                    st.executeUpdate("DELETE FROM item_embeddings")
+                    st.executeUpdate("DELETE FROM block_artifacts")
+                }
+            }
+        } finally {
+            conn.createStatement().use { it.execute("DETACH DATABASE gs_backup") }
+        }
+        blockArtifacts.deleteArtifactFiles(staleArtifactFiles)
+        val kept = conn.prepareStatement("SELECT COUNT(*) c FROM inbox_items").use { st ->
+            st.executeQuery().use { rs -> rs.next(); rs.getLong(1) }
+        }
+        // 广播已由 transaction{ } 提交后统一发出（ChangeNotifier notifyListeners 对位）
+        return RestoreResult(itemCount = kept)
+    }
 
     // ── JDBC helpers（Dart sqflite 调用形态对位） ──
 

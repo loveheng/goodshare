@@ -1,4 +1,6 @@
 #!/bin/bash
+# ⛔ 已退役（2026-11-23 T5.6 切换点 A）：Flutter 面物理退役（tag flutter-pre-retire），
+# 版本号现由 native/app/build.gradle.kts 的 versionCode/versionName 维护，本脚本勿用。
 # bump-version — 拾贝 pubspec.yaml 版本号更新脚本
 #
 # toolbox-script

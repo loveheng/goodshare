@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 自更新 APK 与共享临时文件的 FileProvider 授权路径（update/installApk 消费） -->
+<paths>
+    <files-path name="app_flutter_docs" path="app_flutter/" />
+    <!-- 分享产物（DetailShare：截图 PNG / 导出 PDF；cacheDir/share 临时件） -->
+    <cache-path name="share" path="share/" />
+</paths>

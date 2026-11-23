@@ -2,12 +2,12 @@ package com.zzh.goodshare.core.model
 
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.zzh.goodshare.core.markdown.RichTextNative
 
 /** 收集条目：分享进来的「好东西」统一数据模型（lib/models/item.dart 逐字移植）。
  *  三层结构（PRD §5.3）：raw_content 原始层 → human_md 人类态 / machine_json 机器态。
  *
- *  缓办注记：`preview` getter 依赖 rich_text markdown_subset（titleToPlain/markdownToPlain），
- *  随 E4 富文本移植补齐（纯展示派生，不涉 DB 契约面）；其余派生 getters 全量移植。 */
+ *  preview getter 已随 E4/T4.1 落装（T3.3 UNCERTAIN 的 preview 通道：rich_text 同库同函数）。 */
 class InboxItem(
     val id: String? = null,
     val itemType: String,
@@ -54,6 +54,23 @@ class InboxItem(
     val isPinned: Boolean get() = pinnedAt != null
     val isImage: Boolean get() = itemType == TYPE_IMAGE
     val hasAttachment: Boolean get() = !rawFilePath.isNullOrEmpty()
+
+    /** 列表卡预览文本（lib/models/item.dart preview 逐字移植）：标题 plain > tldr 原样 >
+     *  正文 plain；媒体占位符不进预览（[图片]/[视频: x] 残留成噪音），空白折叠单行，
+     *  >120 字截断加省略号。 */
+    val preview: String
+        get() {
+            val base = when {
+                !humanTitle.isNullOrEmpty() -> RichTextNative.titleToPlain(humanTitle)
+                !humanTldr.isNullOrEmpty() -> humanTldr
+                else -> RichTextNative.markdownToPlain(rawContent ?: "")
+            }
+            val oneLine = base
+                .replace(Regex("\\[(?:图片|视频)(?::[^\\]]*)?\\]"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            return if (oneLine.length > 120) oneLine.substring(0, 120) + "…" else oneLine
+        }
 
     /** 详情正文：人类态优先，缺省回退原文。 */
     val bodyText: String get() = if (!humanMd.isNullOrEmpty()) humanMd else (rawContent ?: "")

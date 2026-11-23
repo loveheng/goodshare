@@ -178,9 +178,7 @@ private fun dartRound(v: Double): Double =
     (if (v >= 0) Math.floor(v + 0.5) else Math.ceil(v - 0.5))
 
 /** 正交角度吸附结果（Dart record (point, angleRadians) 对位）。 */
-data class OrthogonalSnap(val point: NormPoint, val angleRadians: Double)
-
-/** 正交角度吸附：方向角命中 0/45/90/135°（八向镜像）时修正到射线；tolerance 为弧度容差。 */
+data class OrthogonalSnap(val point: NormPoint, val angleRadians: Double)/** 正交角度吸附：方向角命中 0/45/90/135°（八向镜像）时修正到射线；tolerance 为弧度容差。 */
 fun snapOrthogonal(start: NormPoint, current: NormPoint, tolerance: Double = 0.12): OrthogonalSnap? {
     val dx = current.x - start.x
     val dy = current.y - start.y
@@ -197,4 +195,11 @@ fun snapOrthogonal(start: NormPoint, current: NormPoint, tolerance: Double = 0.1
         ),
         snapped,
     )
+}
+
+/** 画布回写合并（image_annotator.mergeById 逐字）：画布持可见子集，拖拽结束按 id
+ *  并回全表——隐藏项（不在 updates 里）数据原样保留（§6 显隐②，源测试钉住）。 */
+fun mergeById(base: List<Annotation>, updates: List<Annotation>): List<Annotation> {
+    val byId = updates.associateBy { it.id }
+    return base.map { byId[it.id] ?: it }
 }

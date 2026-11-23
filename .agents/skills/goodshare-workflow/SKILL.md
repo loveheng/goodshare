@@ -3,7 +3,9 @@ name: goodshare-workflow
 description: 拾贝 goodshare（Flutter/Dart 分享收集器+内嵌 MCP 服务）工作流事实源：三件套分工路由、规范数据维护触发器、构建/分析/测试/质检流水线/发布链命令唯一出处、环境硬约束、lessons 使用时机、插件 API 口径、开发规约 R1-R5。构建报错、跑测试、换机器、发布前先读本 skill，命令勿凭记忆写。
 ---
 
-# goodshare 工作流事实源
+> ⛔ **已退役（2026-11-23 T5.6 切换点 A）**：本 skill 描述 Flutter/Dart 工作流，Flutter 面已物理退役（归档 tag `flutter-pre-retire`）。现行命令唯一出处 = `.agents/skills/goodshare-native-workflow/SKILL.md`；本文仅作历史参考，勿按其中 `flutter *` / `pubspec` / `lib/` 命令操作。
+
+# goodshare 工作流事实源（历史存档）
 
 > 项目一句话：**拾贝（goodshare）**——Flutter 分享收集器（Android 首发），内嵌 Streamable HTTP MCP 服务，桌面 AI 客户端经 `mcp-bridge/stdio-bridge.mjs` 或直连读取收集内容。
 

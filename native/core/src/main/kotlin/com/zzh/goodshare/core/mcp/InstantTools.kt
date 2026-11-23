@@ -252,8 +252,42 @@ class InstantTools {
         private val proxy = AiSamplingProxy()
 
         fun strArg(v: Any?): String? = v as? String
+
+        /** 详情页 ⚡即时摘要 UI 消费端口（instant-ai-sampling.md §4.1 双消费者）：
+         *  与 ai_summarize_now 同 prompt/同 proxy/同 4000 截断/同发射前判定（单一事实源，
+         *  禁各自复制）。sampling 通道 = McpEngine.reverseRequest（Binder 宿主承载；
+         *  未连入时通道抛 ERR_HOST_REJECTED → sampling_failed 快速失败，UI 显失败行）。
+         *  同步阻塞（TTFT ≤30s）——调用方须在工作线程。 */
+        fun summarizeNowForUi(item: InboxItem, sampling: ((Map<String, Any?>) -> Any?)?): InstantSummaryResult {
+            val body = item.bodyText
+            if (body.trim().isEmpty()) {
+                return InstantSummaryResult("no_content", null, "条目无正文（如未 OCR 的图片/未转写的音频），无法生成摘要")
+            }
+            if (sampling == null) {
+                return InstantSummaryResult("sampling_unavailable", null, "sampling 通道不可用（宿主未连入）")
+            }
+            return when (val r = proxy.run(
+                systemPrompt = InstantPrompts.SYSTEM,
+                userPrompt = InstantPrompts.userPrompt(item, body),
+                pool = "instant",
+                sampling = sampling,
+                maxTokens = 1024,
+            ).join()) {
+                is SamplingReply.Ok -> InstantSummaryResult("ok", r.value, null)
+                is SamplingReply.Quota -> InstantSummaryResult(r.status, null, r.hint)
+                is SamplingReply.Failed -> InstantSummaryResult(r.status, null, r.hint)
+            }
+        }
     }
 }
+
+/** UI 即时摘要结果（详情页 ⚡ 消费）：status 口径与工具层结构化 status 同名
+ *  （ok / no_content / sampling_unavailable / sampling_failed / sampling_quota_exceeded）。 */
+data class InstantSummaryResult(
+    val status: String,
+    val summaryMd: String?,
+    val hint: String?,
+)
 
 /** 工具返回块形状：单文本块包裹 JSON 字符串（`{"type":"text","text":<json>}`）。 */
 fun textJson(payload: Map<String, Any?>): Map<String, Any?> =

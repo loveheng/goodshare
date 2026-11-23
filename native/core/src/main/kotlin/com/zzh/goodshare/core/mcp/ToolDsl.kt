@@ -51,12 +51,10 @@ fun boolArg(v: Any?): Boolean? = v as? Boolean
 fun detectType(content: String): String =
     if (Regex("^https?://\\S+$").matches(content)) InboxItem.TYPE_URL else InboxItem.TYPE_NOTE
 
-/** preview 降级实现（UNCERTAIN: 2026-11-21 未对拍——Dart preview getter = rich_text
- *  titleToPlain/markdownToPlain（E4 缓办面，InboxItem.kt 缓办注记）；此处降级取
- *  humanTldr ?? rawContent 首行。list_items/get_timeline_context 的 preview 字段与
- *  resources/list name 回退同口径，T3.7 对照法复核、E4 移植后替换。） */
-fun previewOf(item: InboxItem): String =
-    item.humanTldr ?: item.rawContent?.lineSequence()?.firstOrNull() ?: ""
+/** preview 字段（T4.8 收口）：= InboxItem.preview getter（Dart lib/models/item.dart
+ *  逐字移植——titleToPlain > humanTldr > markdownToPlain + 媒体占位符剥壳 +
+ *  空白归一 + 120 截断）。list_items/get_timeline_context 同口径。 */
+fun previewOf(item: InboxItem): String = item.preview
 
 /** 块能力工具统一返回契约（block-artifact-workflow.md §7）：调用即返
  *  queued + task_id + message，产出落点一致——与 transcribe_item 的 job_id 模式同构，

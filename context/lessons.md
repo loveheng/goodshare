@@ -2,8 +2,8 @@
 dev-loop: lessons
 format: v1
 epic: global
-total-merged: 7
-last-merge: 2026-11-21
+total-merged: 9
+last-merge: 2026-11-22
 ---
 
 # lessons
@@ -88,12 +88,9 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 
 ## 待归并（inbox）
 
-（空）
+- [android-http] 含中文请求体 POST /mcp 0 字节响应挂死至超时、delete_item 真机未落库且无报错 serve() 以 Content-Length（字节单位）作 CharArray 长度按「字符」读 body——UTF-8 多字节时字节>字符永远读不满，服务端阻塞至 soTimeout 且外层 catch(Exception) 静默吞掉，响应永不写出 字节级 readLine(InputStream)（不预读）+ 字节级读 body 再 UTF-8 解码（McpHttpServer.kt serve()）；回归=native/app/src/test/kotlin/com/zzh/goodshare/mcp/McpHttpServerBodyTest (Ref: native-rewrite)
 
-
-- [联调-挂载归属核对] 双包同 SERVER_ID（goodshare/拾贝逐字同源冻结常量）时 goodhub queryIntentServices 发现序不稳定——重启/包变更可翻转先位包，挂载日志只显示同 TITLE 无法归属；经宿主/网关联调取证前必须以 dumpsys ServiceRecord{c:宿主} 核对实际绑定包，仅凭 ✓挂载日志作归属断言会把证据张冠李戴 (Ref: native-rewrite) (Ref: native-rewrite)
-
-（空）
+（空——2026-11-22 归并清零：组合根-lazy重入/MCP-FGS-竞态/JNA-android变体 三件入 §native-rewrite 前置尾；联调-挂载归属核对与既有正文件重复仅删）
 
 ## 真机自动化（e2e）
 
@@ -107,7 +104,13 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 
 造条目入队命令本身写 is_processed=0 并递增 version——护栏若拿造条目后的旧 version 当「回写是否发生」基准，会误报「version 变了，回写未被整批拒绝」。入队后再取一次 get_item 快照作为 version 基准，护栏路径要求 version 与入队后相同。回归：ai-e2e --case tags --repeat 3 3/3 护栏生效 PASS，报告 evidence.versionAtEnqueue 可核对。
 
-## native-rewrite 前置（源：goodhub / goodTools / shiguang 迁移教训前置吸取，2026-11-21）
+## native-rewrite
+### 迁移-基线介质-物理口径（native-rewrite 2026-11-23）
+像素基线对拍必须先铁证「基线帧的物理窗口范围」再开工：基线帧（Flutter RepaintBoundary 采集）帧顶=物理 0、帧底=2716（window 底=nav bar 区上沿）——用线上包 uiautomator 三锚（搜索 239/tab 2576/口号 379）与基线帧内坐标全重合实证。反面教训：假设「帧顶=84」（非边到边 window 惯性推断）导致 20dp 补偿体系整体建在错位坐标系上，五页 offset 全部错向，十余轮迭代反复横跳——**先锚定坐标系，再谈修正值**；活体锚（线上包 uiautomator）>单帧推断。
+
+### 迁移-像素对拍-错口径迭代（native-rewrite 2026-11-23）
+错口径下的「PASS」是假象：帧内对齐（offset 57）下 home ＋ 块「像素级重合」，物理上 native UI 整体偏低 84px（=挖孔机 status_bar_height 141 vs 基线态 84 的差）。判据：对拍交集=两帧物理范围交集（基线[141,2716) vs native[141,2800) 交集 [141,2716)），且底栏/拉手让位、Tab 驱动坐标等下游布局全部随之重校（T4.3「底栏 insets 零」裁决系错口径产物，已反转=NavigationBar 恢复 M3 默认让位+QuickNoteBar 不加 navigationBarsPadding 防双让位）。offset 视觉修正不改变布局占位（Scaffold contentPadding 按占位算）——级联面（空态/正文首间距）必须实测差值法逐一定锚，禁推算。
+ 前置（源：goodhub / goodTools / shiguang 迁移教训前置吸取，2026-11-21）
 
 > 来源：goodhub 仓 lessons §native-migration（已按 MCP 宿主架构过滤 shiguang 14 条）+ goodTools lessons §kotlin 移植纪律 + shiguang 原生教训族与 devlog 施工纪律。按 goodshare 架构对号过滤后前置登记——**E0 开工前必读，到对应阶段不得重新踩**。
 
@@ -149,5 +152,22 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 
 【联调-挂载归属核对】双包同 SERVER_ID（goodshare/拾贝逐字同源冻结常量）时 goodhub queryIntentServices 发现序不稳定——重启/包变更可翻转先位包，挂载日志只显示同 TITLE 无法归属；经宿主/网关联调取证前必须以 dumpsys ServiceRecord{c:宿主} 核对实际绑定包，仅凭 ✓挂载日志作归属断言会把证据张冠李戴（T3.11 实录：误打 Flutter 双胞胎包 ~1h） (源: native-rewrite T3.11)
 
+【迁移-组合根-lazy重入】组合根末尾副作用（restoreIfNeeded）先于 initialized 门卫置位执行，其内 McpController engine/subscriptions 双 lazy 经 McpEngineHost.engine 委派回 AppGraph.init——SynchronizedLazyImpl 同线程重入不阻塞，门卫未置即无限递归 StackOverflow；潜伏机理=此前冷启 restore 必被双包占端口 bind 失败短路，bind 通了才暴露——initialized=true 前置至末尾副作用之前（重入幂等短路）；组合根委派链上的 lazy 一律不得早于门卫求值，末尾副作用恒置门卫之后 | 回归: 冷启自动恢复真机走查（mcp_S1 验收硬项，8765 自动监听实证） (源: native-rewrite T4.7)
 
+【迁移-MCP-FGS-竞态】任何 startForegroundService 后快速 stopService 皆触发 ForegroundServiceDidNotStartInTimeException（enable() 内 acquire(FGS) 先行→bind 8765 失败→catch shutdown()→stopService 抢在服务 startForeground 前）+ adbd reverse 隧道占设备侧端口与应用服务互斥且方向本就反（桌面→设备应 forward）——enable 重序 bind 先行失败即退（不动 FGS）+ 服务 onCreate 立即 startForeground（canonical 竞态消除）+ 通道方向 reverse→forward 三处文案与 docs 同步 | 回归: McpController.enable 占位路径真机（双包/隧道两源）+ forward 双探针 200/401（mcp_S1 验收面） (源: native-rewrite T4.7)
 
+【构建-jna-android变体】纯 JVM 模块依赖 JNA（jar 变体）在 Android 真机 UnsatisfiedLinkError（libjnidispatch.so 资源式 .so 在 Android classloader 不可读），且崩溃首现「UI 面首次消费」轮而非依赖接入轮（潜伏期跨三阶段）——Android 运行时一律 @aar 变体（so 入 jniLibs 全 ABI），:app 对 :core 传递依赖 exclude(group,module) 防重复类，:core 保留 jar 变体供 JVM 测试；引入带原生层的纯 JVM 库必须在首个真机可达路径前验证 Android 变体 | 回归: :app assembleDebug/Release 双绿 + 真机组件走查（依赖变更后首装必跑） (源: native-rewrite T4.1d)
+
+【迁移-jdbc行数】仿 JDBC 面（Android SQLiteDatabase）executeUpdate 行数语义必须回真值——executeUpdateDelete() 返回值丢弃恒 0 = 写真实落库但动作层全量误报版本冲突（repo.update 以 n>0 判成功）且乐观锁防误勾/防互踩全失效；桌面 :core 用真 JDBC 全绿不可见，仿 JDBC 面真机首写路径必验行数语义 | 回归: 真机命令写冒烟（写后查库版本 +1 无冲突 toast）+ `grep executeUpdateDelete native/app/src/main/kotlin/com/zzh/goodshare/mcp/JdbcBridge.kt` 确认未丢返回值 (源: native-rewrite T4.9)
+
+【迁移-compose硬件位图】GraphicsLayer.toImageBitmap() 产 HARDWARE config 位图（GPU 侧），软件 Canvas（Bitmap.createBitmap 拼接/编码面）不可读报「Software rendering doesn't support hardware bitmaps」——离屏采集后进软件图形管线的位图一律 `config==HARDWARE → copy(ARGB_8888,false)` 软化 | 回归: 分享截图路真机产物 PNG 可读 (源: native-rewrite T4.9)
+
+【迁移-compose失焦语义】Compose 与 Flutter 失焦模型两差：①Modifier.onFocusChanged 首挂载即发一次 isFocused=false（失焦即存逻辑须 focusedOnce 守卫，否则编辑框即现即被「失焦提交」回滚）②点非焦点区不自动清焦（需内容区 pointerInput onTap=focusManager.clearFocus() 显式口）——标题长按内联编辑/就地编辑类交互通用 | 回归: 长按标题→输入→点空白→库落新题注无回滚 (源: native-rewrite T4.9)
+
+【迁移-manifest对账】Flutter manifest MainActivity 声明 launchMode="singleTask" + taskAffinity="" 漏移植——intent-filter 逐字对齐了但 activity 属性面没对齐，SEND 类 intent 在 standard 模式下恒新实例（dumpsys 4 个 Hist 堆叠、onNewIntent 永不触发、分享冷启语义错乱）；manifest 对账面扩为「intent-filter + activity 属性 + 权限声明」三段全对 | 回归: 真机 grep "dumpsys activity activities" Hist 计数=1 + 连续两发分享 intent 不新实例（manifest 面只能真机实证，JVM/仪器无此面） (源: native-rewrite T4.13)
+
+【迁移-同版本开口盲区】框架 SQLiteOpenHelper 对 user_version==目标版本的既有库不回调 onCreate/onUpgrade——schema 单源入口（GoodshareSchema.open）唯二调用点全在这两回调内时，同版本开口无任何 ensure 通道，收敛机制（T1.2 裁决双索引「三态统一都有」）在真机既有库落空（新装≡升级 diff 恰 2 索引实测）；三态收敛验证全在 JVM 升级链面时同版本路径是盲区——schema 收敛类兜底必须另设 onOpen 委派入口（版本守卫+幂等，DDL 仍单源 :core） | 回归: GoodshareSchemaTest「同版本开口 ensure 兜底」用例 + native/scripts/pragma_dump_diff.py 三腿对拍 IDENTICAL (源: native-rewrite T5.2)
+
+【迁移-KV物理键位对账】Flutter shared_preferences 物理键 = 文件名（FlutterSharedPreferences）+ `flutter.` 前缀两段拼合，C5 对账必须以物理键为准——包装层若自带前缀挂载（如 PrefsPort.key()），调用方再传带前缀键名即产 flutter.flutter.* 双前缀脏键（miss 后静默生成新值）；KV 对账=预升级快照 XML 与升级后 reveal 逐值对（T5.2 token 不一致两次实证：先裸键独立文件、后双前缀） (源: native-rewrite T5.2)
+
+【迁移-gson整数收口】Dart `json is! int` 对 JSON 数字 3.5（double）与非数字字符串 "x" 一律拒，但 Gson JsonPrimitive.asInt 对 3.5 静默截断为 3、对 "x" 抛未包装 NumberFormatException（穿透自定义异常契约）——移植 Dart 严格整数判据时必须先 `asString.matches(-?\d+)` 再 asInt 并 try/catch 收敛为领域异常，否则类型错清单会以未预期异常形态逃逸 | 回归: UpdateServiceTest「非法清单一律拒」含浮点 3.5/字符串 x 两向量 (源: native-rewrite T5.1b)

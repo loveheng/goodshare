@@ -1,4 +1,7 @@
 #!/bin/bash
+# ⛔ 已退役（2026-11-23 T5.6 切换点 A）：本脚本走 Flutter 发布链（flutter build/pubspec/--dart-define），
+# Flutter 面物理退役（tag flutter-pre-retire）。原生发布：cd native && ./gradlew assembleRelease，
+# 版本号取 build.gradle.kts（8071/1.3.3），清单 updates/goodshare-update.json 格式不变（详见 docs/guide/self-update.md）。
 # release-r2 — 拾贝一键发布到 Cloudflare R2（应用内自更新源）
 #
 # 流程: 读 pubspec 版本 → flutter build apk --release（自更新整包，arm64 纯净，versionCode=pub build，注入 UPDATE_SOURCE_URL）

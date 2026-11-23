@@ -1,11 +1,11 @@
 ---
 status: active
-updated: 2026-11-21
+updated: 2026-11-23
 ---
 
 # MCP 接入指南
 
-拾贝对桌面 AI 客户端暴露 MCP 工具面，**接入主机制 = goodhub 本地 Binder 插件**（系统级自动发现、随调随起、同签名零弹窗）；HTTP loopback 仅作内部调试通道。本指南按原生版（`com.zzh.goodshare.native`，Android 原生重写版）口径书写；线上 Flutter 包（v1.3.3）的接入方式见文末「线上包过渡口径」。
+拾贝对桌面 AI 客户端暴露 MCP 工具面，**接入主机制 = goodhub 本地 Binder 插件**（系统级自动发现、随调随起、同签名零弹窗）；HTTP loopback 仅作内部调试通道。本指南为原生单版本口径（同包名 `com.zzh.goodshare`，v1.3.3+8071）；Flutter 双包过渡口径已随 2026-11-23 切换点 A 退役（归档 tag `flutter-pre-retire`），不再保留线上包 HTTP 通道。
 
 ## 接入方式一：goodhub 本地插件（主机制，推荐）
 
@@ -21,10 +21,10 @@ updated: 2026-11-21
 
 ## 接入方式二：HTTP loopback（内部调试通道）
 
-仅绑定 `127.0.0.1:8765`，不对外暴露；桌面端唯一途径为 USB + adb reverse：
+仅绑定 `127.0.0.1:8765`，不对外暴露；桌面端唯一途径为 USB + adb forward（2026-11-22 实然修正：原 reverse 方向错误——reverse 由 adbd 占设备侧 8765，与应用服务互斥，且转发方向为设备→宿主，桌面→设备应 forward）：
 
 ```bash
-adb reverse tcp:8765 tcp:8765
+adb forward tcp:8765 tcp:8765
 ```
 
 之后桌面访问 `http://127.0.0.1:8765/mcp`。**此通道面向开发调试**，鉴权用访问令牌（app 内「MCP 调试服务」页查看，长按「设置→关于」标题唤出入口）；令牌泄露等同收集内容泄露，怀疑泄露立即在 app 内重置。
@@ -63,7 +63,7 @@ stdio 客户端（Claude Desktop / ZCode 等）配仓库自带 `mcp-bridge/stdio
 }
 ```
 
-网关窄面语义（桥内已适配）：`initialize` 由桥应答、notifications 吞掉、`tools/list` 直通（**工具名带服务前缀**，如 `goodshare__list_items`）、写操作走 goodhub L2 同意流（手机屏点卡批准/记住后同会话豁免；无人值守 45s 超时拒绝）。`resources/read`（m-blob 大附件取字节）网关窄面暂未纳入——直连 `:8765` legacy 通道可用，桥对 `resources/*`/`prompts/*` 本地兜底应答。双包过渡口径：线上包（Flutter）HTTP `:8765` + X-Api-Key 现行不变（桥默认 `--target legacy`），E5 切换点退役。
+网关窄面语义（桥内已适配）：`initialize` 由桥应答、notifications 吞掉、`tools/list` 直通（**工具名带服务前缀**，如 `goodshare__list_items`）、写操作走 goodhub L2 同意流（手机屏点卡批准/记住后同会话豁免；无人值守 45s 超时拒绝）。`resources/read`（m-blob 大附件取字节）网关窄面暂未纳入——直连 `:8765` legacy 通道可用，桥对 `resources/*`/`prompts/*` 本地兜底应答。`--target legacy`（直连 `:8765` + X-Api-Key）现为原生单版本下的调试/兜底通道，非"线上包专属"。
 
 ## 工具一览
 
@@ -118,10 +118,10 @@ stdio 客户端（Claude Desktop / ZCode 等）配仓库自带 `mcp-bridge/stdio
 ## 安全提示
 
 - **Binder 主机制**：同签名 `signature` 权限门禁——非同签名 app 无法 bind（系统级），无令牌概念、零弹窗
-- **HTTP 调试通道**：令牌泄露即等同手机收集内容泄露，怀疑泄露立即在 app 内重置（旧令牌即时失效）；仅绑定 loopback（127.0.0.1）局域网不可达，桌面端只能经 USB + adb reverse 接入（无 TLS，仅限本机调试链路）
+- **HTTP 调试通道**：令牌泄露即等同手机收集内容泄露，怀疑泄露立即在 app 内重置（旧令牌即时失效）；仅绑定 loopback（127.0.0.1）局域网不可达，桌面端只能经 USB + adb forward 接入（2026-11-22 实然修正，方向实录见 e4-mcp §1）（无 TLS，仅限本机调试链路）
 - Vault 条目对 MCP 物理隔离：大模型只能建议「移入」，永远读不到内容，也不能自行移出
 - Origin 防 DNS-rebinding：浏览器类客户端的跨站请求被 403 拒（桌面客户端不带 Origin 不受影响）
 
-## 线上包过渡口径（Flutter v1.3.3）
+## 双包过渡口径（已退役）
 
-线上包暂无 Binder 插件，接入走 HTTP loopback（同上方式二，含令牌）；原生版切主后本节退役（E5 切换点收口）。
+2026-11-23 切换点 A：Flutter 线上包随切换点物理退役（归档 tag `flutter-pre-retire`），原「线上包 HTTP loopback 过渡通道」不再适用——现仅原生单版本，接入口径同上（Binder 主机制 + `:8766` 网关 / `:8765` 调试通道）。历史过渡说明见 `docs/design/native-rewrite-eval.md` 决策日志。
