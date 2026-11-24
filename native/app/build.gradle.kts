@@ -74,12 +74,12 @@ dependencies {
     // 不启用（Flutter 侧同款接管模式，thirdconnect 契约面经 SDK 冻结）。
     implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.0")
 
-    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.2）。
+    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.3）。
     // 仅 debug 编译面（release 变体 DebugBridgeWiring 空实现，库不进生产产物）。
-    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.2")
+    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.3")
     // 桥 Compose 语义树投影（SemanticsNode → DebugNode）：ui-tree/uiContains 观测面数据源。
-    // 0.5.2 只发了主桥未发 compose 模块（m2 实证），维持 0.4.9 待补发对齐
-    debugImplementation("com.appdebugbridge:app-debug-bridge-compose:0.4.9")
+    // 0.5.0 补发勾选态投影（ToggleableState → checked/toggleState），须与主桥 0.5.3 同批升级
+    debugImplementation("com.appdebugbridge:app-debug-bridge-compose:0.5.0")
 
     // 版本取 goodTools 本机已缓存组合（compose-bom 2024.12.01 / activity-compose 1.9.3）。
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")

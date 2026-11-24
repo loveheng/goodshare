@@ -70,17 +70,24 @@ function lastJson(text) {
   return null;
 }
 
-// ui-tree 递归查找：锚点 {key?|label?|text?|type?}，子串包含语义
+// ui-tree 递归查找：锚点 {key?|label?|text?|type?|checked?...}，字符串子串 + 布尔/数字等值
 // text 锚点兼容 label（contentDescription）——Compose 选择面 ActionBar 等控件只挂 label（2026-11-23 实证）
+// 布尔锚点（如 checked:false）必须等值匹配：字符串 includes 会把 false 转成 "false" 误判。
 function treeFind(node, anchor) {
   if (!node || typeof node !== "object") return null;
   for (const [k, v] of Object.entries(anchor)) {
+    if (v === undefined) continue;
     if (k === "text") {
       const hit = [node.text, node.label].some((f) => typeof f === "string" && f.includes(String(v)));
-      if (v !== undefined && !hit) return null;
+      if (!hit) return null;
     } else {
       const field = node[k];
-      if (v !== undefined && !(typeof field === "string" && field.includes(String(v)))) return null;
+      if (typeof v === "boolean" || typeof v === "number") {
+        // 等值且同类型：checked:false 不能匹配 "false" 字符串，true 也不能匹配 1
+        if (field !== v) return null;
+      } else if (!(typeof field === "string" && field.includes(String(v)))) {
+        return null;
+      }
     }
   }
   return node;
