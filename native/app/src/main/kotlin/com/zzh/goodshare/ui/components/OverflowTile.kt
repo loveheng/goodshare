@@ -8,10 +8,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -26,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
+import com.zzh.goodshare.ui.theme.Insets
 import androidx.compose.ui.unit.dp
 import com.zzh.goodshare.ui.theme.Radii
 import kotlinx.coroutines.delay
@@ -66,29 +69,37 @@ internal fun Tile(index: Int, item: OverflowItem, connected: Boolean, onClick: (
                 onClick = onClick,
             ),
     ) {
+        // mymind 行卡（2026-11-24 重设计）：40dp 圆角图标底 + label 左对齐 + 尾部勾；
+        // 横排窄列折行观感（临时页感）由纵排行布局消解
         val content: @Composable () -> Unit = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(item.icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(26.dp))
-                Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .background(scheme.surfaceContainerHighest, RoundedCornerShape(Radii.md.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(item.icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(12.dp))
                 Text(
                     item.label,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.bodyLarge,
                     color = if (item.danger) scheme.error else scheme.onSurface,
-                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f),
                 )
                 if (item.checked) {
-                    Spacer(Modifier.height(3.dp))
-                    Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Check, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(18.dp))
                 }
             }
         }
         if (connected) {
-            Column(Modifier.padding(vertical = 16.dp)) { content() }
+            Column(Modifier.padding(vertical = Insets.md.dp, horizontal = Insets.md.dp)) { content() }
         } else {
             Surface(
-                shape = RoundedCornerShape(Radii.lg.dp),
+                shape = RoundedCornerShape(Radii.md.dp),
                 color = scheme.surfaceContainerHigh,
-                content = { Column(Modifier.padding(vertical = 16.dp, horizontal = 8.dp)) { content() } },
+                content = { Column(Modifier.padding(vertical = 6.dp, horizontal = Insets.md.dp)) { content() } },
             )
         }
     }

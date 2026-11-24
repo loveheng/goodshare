@@ -13,6 +13,10 @@ internal object QuickNoteCache {
     var expanded: Boolean = false
     var rows: List<List<String>> = emptyList()
     var tags: List<String> = emptyList()
+
+    /** 格式面板开合（运行时态跨进程幸存：进程被系统管家杀掉重开后，编辑器随
+     *  expanded 恢复展开，面板若不持久化会「回来就没」——2026-11-24 实证）。 */
+    var panelOpen: Boolean = false
 }
 
 internal const val DRAFT_ID = "quick_note_bar"
@@ -31,6 +35,7 @@ internal fun persistDraft(expandedNow: Boolean, flush: Boolean) {
             tags = QuickNoteCache.tags,
             todo = false,
             expanded = expandedNow,
+            panelOpen = QuickNoteCache.panelOpen,
         ).encode()
         AppGraph.drafts.save(DRAFT_ID, DRAFT_ID, payload)
     } catch (e: Exception) {

@@ -8,14 +8,17 @@ data class QuickNoteDraft(
     val tags: List<String> = emptyList(),
     val todo: Boolean = false,
     val expanded: Boolean = false,
+    /** 格式面板开合（2026-11-24 增补：进程被杀重开面板状态幸存；缺省 false 向后兼容旧 payload）。 */
+    val panelOpen: Boolean = false,
 ) {
+    /** panelOpen 仅真值出键：字节级金样对旧 payload 稳定（false 缺省=旧格式同构）。 */
     fun encode(): String = DartJson.encode(
         linkedMapOf<String, Any?>(
             "segs" to segs,
             "tags" to tags,
             "todo" to todo,
             "expanded" to expanded,
-        )
+        ).also { if (panelOpen) it["panelOpen"] = true }
     )
 
     companion object {
@@ -48,6 +51,7 @@ data class QuickNoteDraft(
                     tags = tags,
                     todo = o.get("todo")?.takeIf { it.isJsonPrimitive }?.asBoolean == true,
                     expanded = o.get("expanded")?.takeIf { it.isJsonPrimitive }?.asBoolean == true,
+                    panelOpen = o.get("panelOpen")?.takeIf { it.isJsonPrimitive }?.asBoolean == true,
                 )
             }
         } catch (_: Exception) {

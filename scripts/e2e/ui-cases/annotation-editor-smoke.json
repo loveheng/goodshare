@@ -1,0 +1,19 @@
+{
+  "name": "annotation-editor-smoke",
+  "desc": "标注编辑器回归：图片条目详情→长按图片块→能力页→图片标注→标注画布打开（systemUi 跨 window 断言）→返回",
+  "steps": [
+    { "op": "restart", "args": {} },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "tap_text", "args": { "text": "媒体面测试图片" } },
+    { "op": "wait_ui", "args": { "anchor": { "label": "图片条目" }, "timeout": 8 } },
+    { "op": "longPress", "args": { "label": "图片条目" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "systemUi", "args": { "anchor": "识别文字", "count": 1 } },
+    { "op": "tap_bounds", "args": { "bounds": "211,1991,199,71" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "systemUi", "args": { "anchor": "标注画布", "count": 1 } },
+    { "op": "systemUi", "args": { "anchor": "图片标注", "count": 1 } },
+    { "op": "screenshot", "args": { "out": "annotation_S1.png" } },
+    { "op": "back", "args": {} }
+  ]
+}

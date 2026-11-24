@@ -30,9 +30,9 @@ import com.zzh.goodshare.ui.theme.Radii
  *  横向滚动容 6 档（331dp 窄屏需横滚）；档位序=语义层级不按频次（正文→标题→列表→
  *  待办→引用；正文作回退档置首=错误预防）：[plain h1 h2] + 细分隔 + [B I] + 细分隔 +
  *  [bullet todo quote]；瓦片=22dp badge 块 + resolveStyle 样例文字（所见即所选）；
- *  当前档 primaryContainer 高亮；结构档选完保持展开（⑥拍板）；B/I 开关型保持展开。 */
+ *  当前档 primaryContainer 高亮；结构档选完即收（⑥拍板 2026-11-24 修订）；B/I 开关型保持展开。 */
 @Composable
-internal fun BlockFormatPanel(state: NoteComposerEditorState) {
+internal fun BlockFormatPanel(state: NoteComposerEditorState, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
     val seg = state.doc.activeText
@@ -42,7 +42,7 @@ internal fun BlockFormatPanel(state: NoteComposerEditorState) {
         lineKindOf(seg.spans.plain, seg.spans.selExtent.coerceIn(0, seg.spans.plain.length))
     }
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Insets.sm.dp)
             .padding(bottom = TOOL_LAYER_DP.dp + Insets.sm.dp),

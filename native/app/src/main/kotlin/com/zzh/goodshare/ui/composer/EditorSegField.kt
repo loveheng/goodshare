@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -130,6 +131,7 @@ internal fun FocusBadge(seg: NoteTextSeg, state: NoteComposerEditorState) {
     val alpha = if (state.doc.activeSegId == seg.id) 1f else 0.32f
     Box(
         Modifier
+            .testTag("composer-format-badge")
             .width(24.dp)
             .height(24.dp)
             .clickable {

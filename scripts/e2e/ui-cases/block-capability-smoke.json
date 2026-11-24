@@ -1,0 +1,17 @@
+{
+  "name": "block-capability-smoke",
+  "desc": "图片条目块能力页回归：详情→长按图片块→工作流轨（识别文字/翻译/摘要）+ 独立能力（图片标注/识别分类/识别条码）。能力页为独立 window，断言走 systemUi（uiautomator）",
+  "steps": [
+    { "op": "restart", "args": {} },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "tap_text", "args": { "text": "媒体面测试图片" } },
+    { "op": "wait_ui", "args": { "anchor": { "label": "图片条目" }, "timeout": 8 } },
+    { "op": "longPress", "args": { "label": "图片条目" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "systemUi", "args": { "anchor": "识别文字", "count": 1 } },
+    { "op": "systemUi", "args": { "anchor": "独立能力", "count": 1 } },
+    { "op": "systemUi", "args": { "anchor": "图片标注", "count": 1 } },
+    { "op": "systemUi", "args": { "anchor": "识别条码", "count": 1 } },
+    { "op": "screenshot", "args": { "out": "block_capability_S1.png" } }
+  ]
+}

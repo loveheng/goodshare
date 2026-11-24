@@ -1,0 +1,109 @@
+{
+  "name": "editor-ux-shots",
+  "desc": "编辑器 UX 采图：进编辑器（自动聚焦=IME 展开）→ 点角标开格式面板（S1 面板+IME 同屏）→ 选「待办项」（S2 选后不消失态）→ 再点角标收盘（S3 基态对照）。截图供 UX 判断，不做 pixelCompare",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1500
+      }
+    },
+    {
+      "op": "tap_text",
+      "args": {
+        "text": "记点什么…"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "保存"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1200
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "editor_ux_S0.png"
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "testTag": "composer-format-badge"
+        }
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 800
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "editor_ux_S1.png"
+      }
+    },
+    {
+      "op": "tap_text",
+      "args": {
+        "text": "H1"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 800
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "editor_ux_S2.png"
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "testTag": "composer-format-badge"
+        }
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 800
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "editor_ux_S3.png"
+      }
+    }
+  ]
+}

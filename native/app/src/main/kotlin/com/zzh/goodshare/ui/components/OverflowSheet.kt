@@ -1,6 +1,7 @@
 package com.zzh.goodshare.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -93,11 +95,9 @@ fun OverflowSheet(
                         Spacer(Modifier.height(Insets.md.dp))
                     }
                     if (standalone.isNotEmpty()) {
-                        Row {
+                        Column(verticalArrangement = Arrangement.spacedBy(Insets.xs.dp)) {
                             for (s in standalone) {
-                                Box(Modifier.weight(1f).padding(horizontal = 6.dp)) {
-                                    Tile(idx++, s, connected = false, onClick = { onDismiss(); s.onClick() })
-                                }
+                                Tile(idx++, s, connected = false, onClick = { onDismiss(); s.onClick() })
                             }
                         }
                     }
@@ -115,18 +115,12 @@ private fun ConnectedGroup(items: List<OverflowItem>, startIndex: Int, onDismiss
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Column {
             items.forEachIndexed { i, item ->
                 if (i > 0) {
-                    VerticalDivider(
-                        modifier = Modifier.height(56.dp),
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 1.dp)
                 }
-                Box(Modifier.weight(1f)) {
-                    Tile(startIndex + i, item, connected = true, onClick = { onDismiss(); item.onClick() })
-                }
+                Tile(startIndex + i, item, connected = true, onClick = { onDismiss(); item.onClick() })
             }
         }
     }

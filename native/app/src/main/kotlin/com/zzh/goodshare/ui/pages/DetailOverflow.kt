@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
@@ -57,6 +58,8 @@ internal fun DetailOverflowSheet(
     onClose: () -> Unit,
     onDeleteDone: () -> Unit,
     onNavigate: (String) -> Unit,
+    shareInspiration: Boolean = false,
+    onShareInspiration: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var showWorkspaceDialog by remember { mutableStateOf(false) }
@@ -110,6 +113,16 @@ internal fun DetailOverflowSheet(
                 onClick = {
                     scope.launch { commands.run(SetVaultCommand(item.id!!, !item.isVault), vaultContext = true) }
                 },
+                grouped = true,
+            ),
+        )
+        // 分享时附带灵感区（方案 A：从分享范围勾选面迁移至此，运行时记住本次选择）
+        add(
+            OverflowItem(
+                Icons.Outlined.AutoAwesome,
+                "分享时附带灵感区（${if (shareInspiration) "已开" else "已关"}）",
+                onClick = { onShareInspiration(!shareInspiration) },
+                checked = shareInspiration,
                 grouped = true,
             ),
         )

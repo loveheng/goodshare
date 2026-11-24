@@ -39,18 +39,23 @@ fun NoteComposerEditorState.toggleMark(mark: InlineMark) {
 }
 
 /** 浮层选块落地：BlockKind → LineKindTarget → 引擎 setLineKind（IME 守卫内建）。
- *  ⑥ 拍板：结构档选完也**保持展开**（面板由角标 toggle/返回等明确出口关闭）。 */
+ *  ⑥ 拍板修订（2026-11-24）：结构档选完**即收**（选档=意图完成）；B/I 开关型保持展开。 */
 fun NoteComposerEditorState.applyBlockKind(kind: BlockKind) {
     val seg = doc.activeText ?: return
     val composingActive = segValues[seg.id]?.composition?.let { it.start >= 0 && !it.collapsed } == true
     doc.setLineKind(seg, kind.toTarget(), composingActive)
     reflect(doc.consumeOutcome())
     focusSeg(seg.id, -1)
+    // ⑥ 修订：结构档选完即收（B/I 走 toggleMark 不经此路径，保持展开连点试错）
+    closeFormatPanel()
 }
 
 /** 外部意图收盘（打字/拖动滚动/动作行/切后台——统一入口）。 */
 fun NoteComposerEditorState.closeFormatPanel() {
-    if (panelOpen) panelOpen = false
+    if (panelOpen) {
+        android.util.Log.d("format-panel", "closeFormatPanel caller=\n" + Throwable().stackTrace.take(3).joinToString("|"))
+        panelOpen = false
+    }
 }
 
 fun NoteComposerEditorState.undo() {

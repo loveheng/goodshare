@@ -1,0 +1,24 @@
+{
+  "name": "recycle-bin-smoke",
+  "desc": "回收站闭环回归：详情⋯删除（danger 行 tap_bounds）→确认弹窗→最近删除页有条目→恢复→首页条目回位。删除/确认按钮坐标对 seed A 布局固定",
+  "steps": [
+    { "op": "restart", "args": {} },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "tap_text", "args": { "text": "T5.2 seed A" } },
+    { "op": "wait_ui", "args": { "anchor": { "label": "更多" }, "timeout": 8 } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "label": "更多" } } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "tap_bounds", "args": { "bounds": "727,2539,838,84" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "systemUi", "args": { "anchor": "删除这条收集", "count": 1 } },
+    { "op": "tap_bounds", "args": { "bounds": "978,1630,120,84" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "navigate", "args": { "page": "recentDeleted" } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "恢复" }, "timeout": 8 } },
+    { "op": "screenshot", "args": { "out": "recycle_before_restore.png" } },
+    { "op": "tap_text", "args": { "text": "恢复" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "中文内容 复验 delete_item" }, "timeout": 8 } }
+  ]
+}

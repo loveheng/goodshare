@@ -91,8 +91,8 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
             doc.setLineKind(seg, beforeKind.toTarget())
             reflect(doc.consumeOutcome())
         }
-        // ① 打字即收（悬浮球退隐对位；引擎纯逻辑不替 UI 决定退隐，此处显式声明）
-        closeFormatPanel()
+        // ① 修订（2026-11-24）：打字不再收盘——面板随 IME 展开/收起与打字保持展开，
+        // 仅拖动滚动/切后台/动作行等明确离场意图才收（悬浮球退隐对位已废弃）
         // IME 守卫：引擎文本与回写值一致时不覆写（保组合态）；引擎改写文本
         // （B+ 重编号/拆段）时从镜像回写（组合清空对位 ctrl.text 写语义）。
         val mirrored = mirrorOf(seg)

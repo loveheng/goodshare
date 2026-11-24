@@ -104,8 +104,28 @@ function treeFindAll(node, anchor, acc = []) {
 async function runStep(step, ctx) {
   const args = step.args || {};
   switch (step.op) {
+    case "restart": {
+      // 用例间 UI 内部状态隔离（选择模式 / BottomSheet / 编辑态等非路由状态）：
+      // navigate home 只切路由不清内部态，故每个用例开头强制冷启动。
+      const pkg = args["package"] || PACKAGE;
+      const acts = ["shell", "am", "force-stop", pkg];
+      const starts = ["shell", "am", "start", "-n", `${pkg}/${args.activity || ".MainActivity"}`];
+      const stop = await pexec("adb", ["-s", DEVICE, ...acts], { timeout: 15000 }).catch(() => null);
+      const start = await pexec("adb", ["-s", DEVICE, ...starts], { timeout: 15000 }).catch(() => null);
+      // 等桥重新发现（loadCases 后首次 ping 可能撞上旧 token）
+      let ready = false;
+      for (let i = 0; i < 30; i++) {
+        const s = await bridge(["state"], { timeout: 5000 });
+        if (s.ok && /"ok"\s*:\s*true/.test(s.out)) { ready = true; break; }
+        await new Promise((r2) => setTimeout(r2, 500));
+      }
+      return { r: { ok: ready && !!(stop && start), out: `restart ${pkg} ready=${ready}` }, fail: ready ? null : "restart 后桥未就绪" };
+    }
     case "navigate": {
-      const r = await bridge(["navigate", args.page]);
+      // 0.5.4：走 action navigate 原样透传 args（含 itemId 等带参路由）；
+      // 不经 CLI 的 navigate 子命令——其 valid_page 仅允许小写/连字符，拒绝 taskQueue / machine/{itemId}。
+      // 白名单与未知页判据仍由 SDK DebugRouteRegistry 承担。
+      const r = await bridge(["action", "navigate", JSON.stringify(args)]);
       // 落定校验：轮询 state 直到路由到位（跨用例起始页不定，fire-and-forget 会污染后续步骤）
       const deadline = Date.now() + 5000;
       let cur = null;
@@ -132,6 +152,36 @@ async function runStep(step, ctx) {
     case "back": {
       const r = await bridge(["action", "back"]);
       return { r, fail: r.ok ? null : `back 调用失败: ${r.out.slice(0, 200)}` };
+    }
+    case "systemTap": {
+      const r = await bridge(["system-tap", `${args.x},${args.y}`]);
+      return { r, fail: r.ok ? null : `system-tap 失败: ${String(r.out).slice(0, 200)}` };
+    }
+    case "longPress": {
+      const r = await bridge(["action", "long_press", JSON.stringify(args)]);
+      return { r };
+    }
+    // uiautomator 全窗口断言（Compose 树看不见的独立 window：Dialog/BottomSheet/系统层）
+    case "systemUi": {
+      const r = await bridge(["system-ui", args.anchor || ""]);
+      const m = String(r.out || "").match(/"count": (\d+)/);
+      const count = m ? Number(m[1]) : 0;
+      return { r, fail: args.count != null && count !== Number(args.count) ? `systemUi "${args.anchor || ""}" 期望 ${args.count} 个，实际 ${count}` : null };
+    }
+    // ---- 0.5.5 桥增强动作（type_text/swipe/ime_visible/submit_ime 直通）----
+    case "type_text":
+    case "swipe":
+    case "submit_ime": {
+      const r = await bridge(["action", step.op === "swipe" ? "swipe" : step.op, JSON.stringify(args)]);
+      const parsed = r.ok ? lastJson(r.out) : null;
+      const ok = parsed?.result?.ok !== false && parsed?.result?.error == null;
+      return { r, fail: ok ? null : `${step.op} 失败: ${JSON.stringify(parsed?.result || String(r.out).slice(0, 200))}` };
+    }
+    case "imeVisible": {
+      const r = await bridge(["action", "ime_visible"]);
+      const parsed = r.ok ? lastJson(r.out) : null;
+      const actual = parsed?.result?.imeVisible ?? parsed?.imeVisible;
+      return { r, fail: actual === !!args.value ? null : `imeVisible 期望 ${args.value}，实际 ${actual}` };
     }
     case "wait_log":
       return { r: await bridge(["wait_log", args.pattern, String(args.timeout ?? 60)], { timeout: (Number(args.timeout ?? 60) + 10) * 1000 }) };
@@ -228,6 +278,31 @@ async function runStep(step, ctx) {
         r: lastR,
         fail: ok ? null : `${step.op} ${JSON.stringify(args.anchor)} 命中 ${res?.matchCount ?? 0} 个节点（${res?.error || ""}）`,
         evidence,
+      };
+    }
+    case "systemTap": {
+      // 浮层 scrim / Dialog 外部区域不在主 ComposeView 语义树内，
+      // back 经 OnBackPressedDispatcher 未必触达 BottomSheet 的 window 级 dismiss。
+      // 直接走 adb input tap（系统级物理坐标），不经 CLI 的 system-tap（其内部 uiautomator dump 阻塞）。
+      try {
+        await pexec("adb", ["-s", DEVICE, "shell", "input", "tap", String(args.x), String(args.y)], { timeout: 15000 });
+        return { r: { ok: true, out: `systemTap ${args.x},${args.y}` } };
+      } catch (e) {
+        return { r: { ok: false, out: String(e.message) }, fail: `systemTap 失败: ${e.message}` };
+      }
+    }
+    case "systemContains":
+    case "systemNotContains": {
+      // ModalBottomSheet / Dialog 在独立 window，不在主 ComposeView 语义树内；
+      // 用 uiautomator 系统通道断言（debug-bridge.sh system-ui），与主线程投影互补。
+      const want = step.op === "systemContains";
+      const r = await bridge(["system-ui", String(args.text || "")], { timeout: 30000 });
+      const m = r.out.match(/"count"\s*:\s*(\d+)/);
+      const hits = m ? Number(m[1]) : 0;
+      const ok = want ? hits > 0 : hits === 0;
+      return {
+        r,
+        fail: ok ? null : `${step.op} ${args.text}: 系统 UI 命中 ${hits} 个（${r.out.slice(0, 160)}）`,
       };
     }
     case "foregroundIs": {

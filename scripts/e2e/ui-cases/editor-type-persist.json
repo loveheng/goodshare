@@ -1,0 +1,88 @@
+{
+  "name": "editor-type-persist",
+  "desc": "0.5.5 桥增强回归：进编辑器→开格式面板→type_text 注入文本→imeVisible 断言→面板保持展开（打字不收面板拍板 ①修订）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1500
+      }
+    },
+    {
+      "op": "tap_text",
+      "args": {
+        "text": "记点什么…"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "保存"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "testTag": "composer-format-badge"
+        }
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 800
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "H1"
+        }
+      }
+    },
+    {
+      "op": "type_text",
+      "args": {
+        "value": "面板回归测试"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 800
+      }
+    },
+    {
+      "op": "imeVisible",
+      "args": {
+        "value": true
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "面板回归测试"
+        }
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "H1"
+        }
+      }
+    }
+  ]
+}

@@ -116,6 +116,7 @@ internal fun HomeInbox(
 
     fun reload() {
         scope.launch(Dispatchers.IO) {
+            val startedAt = System.currentTimeMillis()
             try {
                 val p = AppGraph.repo.list(pinned = true, sort = ItemSort.PINNED_NEWEST, limit = 500)
                 val it = AppGraph.repo.list(pinned = false, sort = ItemSort.NEWEST, limit = 500)
@@ -123,7 +124,14 @@ internal fun HomeInbox(
                 items = it
             } finally {
                 loading = false
-                refreshing = false
+                // 下拉指示器最小驻留 800ms：M3 指示器入场动画约 500ms，查询 3ms 即回
+                // isRefreshing=false 会让图标卡在半入场态不退场（2026-11-24 实证）
+                if (refreshing) {
+                    val held = System.currentTimeMillis()
+                    kotlinx.coroutines.delay(maxOf(0, 800 - (held - startedAt)))
+                    refreshing = false
+                }
+                android.util.Log.d("home-refresh", "reload done refreshing=false")
             }
         }
     }
@@ -172,6 +180,7 @@ internal fun HomeInbox(
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
+                android.util.Log.d("home-refresh", "onRefresh refreshing=true")
                 refreshing = true
                 reload()
             },
@@ -215,7 +224,6 @@ internal fun HomeInbox(
                                 onLongPress = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); selection.toggle(entry.id!!) },
                             )
                         }
-                        item(span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(Insets.lg.dp)) }
                     }
                     items(items, key = { it.id!! }) { entry ->
                         GridCard(

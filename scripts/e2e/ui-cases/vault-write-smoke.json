@@ -1,0 +1,27 @@
+{
+  "name": "vault-write-smoke",
+  "desc": "保险箱写入路径回归：详情⋯移入保险箱→抽屉进保险箱视图显示条目→长按进选择模式→移出保险箱→空态复原。移入行用 tap_bounds（⋯ 面板独立 window，物理坐标固定）",
+  "steps": [
+    { "op": "restart", "args": {} },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "tap_text", "args": { "text": "媒体面测试图片" } },
+    { "op": "wait_ui", "args": { "anchor": { "label": "图片条目" }, "timeout": 8 } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "label": "更多" } } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "tap_bounds", "args": { "bounds": "727,1610,838,84" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "back", "args": {} },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "label": "菜单" } } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "低频与隐私入口" }, "timeout": 8 } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "text": "保险箱" } } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "媒体面测试图片" }, "timeout": 8 } },
+    { "op": "longPress", "args": { "text": "媒体面测试图片" } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "text": "移出保险箱" } } },
+    { "op": "sleep_ms", "args": { "ms": 800 } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "保险箱是空的" }, "timeout": 8 } }
+  ]
+}

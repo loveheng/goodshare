@@ -74,9 +74,9 @@ dependencies {
     // 不启用（Flutter 侧同款接管模式，thirdconnect 契约面经 SDK 冻结）。
     implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.0")
 
-    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.3）。
+    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.4）。
     // 仅 debug 编译面（release 变体 DebugBridgeWiring 空实现，库不进生产产物）。
-    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.3")
+    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.5")
     // 桥 Compose 语义树投影（SemanticsNode → DebugNode）：ui-tree/uiContains 观测面数据源。
     // 0.5.0 补发勾选态投影（ToggleableState → checked/toggleState），须与主桥 0.5.3 同批升级
     debugImplementation("com.appdebugbridge:app-debug-bridge-compose:0.5.0")

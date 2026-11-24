@@ -38,6 +38,8 @@ import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -63,6 +65,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -170,7 +173,9 @@ fun DetailPage(itemId: String, onNavigate: (String) -> Unit, onExit: () -> Unit)
     var tasks by remember { mutableStateOf<List<Map<String, Any?>>>(emptyList()) }
 
     fun reload() {
-        item = AppGraph.repo.byId(itemId)
+        // includeVault=true：保险箱条目详情合法路径（与下方 readItem 同口径）——
+        // 缺省过滤会把 is_vault 条目滤成 null →「加载失败」（2026-11-24 实证修复）
+        item = AppGraph.repo.byId(itemId, includeVault = true)
         tasks = try {
             AppGraph.repo.recentTasksOf(itemId, 20)
         } catch (e: Exception) {
@@ -229,8 +234,13 @@ private fun DetailContent(
     var editingTitle by remember { mutableStateOf(false) }             // 标题原地内联编辑
     var titleField by remember { mutableStateOf(TextFieldValue("")) }
     var showOverflow by remember { mutableStateOf(false) }
-    var showShareScope by remember { mutableStateOf(false) }
+    // 方案 A（2026-11-24）：分享范围勾选面删除——分享直连采集→系统分享；
+    // 附录改内容感知胶囊（有条目产物才出现），灵感区开关迁移至 ⋯ 溢出菜单
     var shareScope by remember { mutableStateOf<DetailShareScope?>(null) }
+    var shareAppendix by remember { mutableStateOf(false) }
+    var shareInspiration by remember { mutableStateOf(false) }
+    var hasAppendix by remember { mutableStateOf(false) }
+    LaunchedEffect(item.id) { hasAppendix = item.id?.let { topLevelAppendixText(it).isNotBlank() } == true }
     var capturing by remember { mutableStateOf(false) }
     var contentSize by remember { mutableStateOf(IntSize.Zero) }
     var scrollShowBar by remember { mutableStateOf(true) }
@@ -275,6 +285,7 @@ private fun DetailContent(
                     ToastManager.show(e.message ?: "操作失败", ToastKind.ERROR)
                     return null
                 } catch (e: Exception) {
+                    android.util.Log.e("vault-detail-bug", "command failed", e)
                     ToastManager.show("操作失败：${e.message}", ToastKind.ERROR)
                     return null
                 }
@@ -490,18 +501,8 @@ private fun DetailContent(
         }
     }
 
-    fun share() {
-        val it = item
-        if (it.bodyText.trim().isEmpty()) {
-            ToastManager.show("没有可分享的文本内容")
-            return
-        }
-        showShareScope = true
-    }
-
     fun doShare(selected: DetailShareScope) {
         val it = item
-        showShareScope = false
         scope.launch {
             ToastManager.show("正在准备分享内容…")
             val saved = listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
@@ -537,6 +538,15 @@ private fun DetailContent(
                 listState.scrollToItem(saved.first, saved.second) // 还原滚动位置
             }
         }
+    }
+
+    fun share() {
+        val it = item
+        if (it.bodyText.trim().isEmpty()) {
+            ToastManager.show("没有可分享的文本内容")
+            return
+        }
+        doShare(DetailShareScope(appendix = hasAppendix && shareAppendix, inspiration = shareInspiration))
     }
 
     // ── 待办 lookup（字面 [x] 兜底：todoState 无记录时显示解析器 done——宿主 lookup 优先）──
@@ -622,6 +632,34 @@ private fun DetailContent(
                                     onRestore = { aiRestore() },
                                     onReapply = { aiReapply() },
                                 )
+                            }
+                            // 内容感知附录胶囊（方案 A）：仅条目确有 OCR/转写产物时出现
+                            if (hasAppendix) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        Modifier
+                                            .padding(horizontal = Insets.lg.dp, vertical = Insets.xs.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            if (shareAppendix) "将附带识别与转写文本" else "附带识别与转写文本",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Icon(
+                                            if (shareAppendix) Icons.Outlined.CheckCircle else Icons.Outlined.Circle,
+                                            contentDescription = null,
+                                            tint = if (shareAppendix) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .clickable { shareAppendix = !shareAppendix }
+                                                .padding(Insets.xs.dp),
+                                        )
+                                    }
+                                }
                             }
                             DetailActionBar(
                                 item = item,
@@ -735,11 +773,11 @@ private fun DetailContent(
             onClose = { showOverflow = false },
             onDeleteDone = onExit,
             onNavigate = onNavigate,
+            shareInspiration = shareInspiration,
+            onShareInspiration = { shareInspiration = it },
         )
     }
-    if (showShareScope) {
-        ShareScopeSheet(onConfirm = ::doShare, onDismiss = { showShareScope = false })
-    }
+
     // ── 块能力弹出宿主（T4.12）──
     workflowBlock?.let { req ->
         androidx.compose.ui.window.Dialog(
@@ -1057,6 +1095,7 @@ private fun BarTile(
     val fg = MaterialTheme.colorScheme.onSurfaceVariant
     Box(
         modifier
+            .testTag(if (label == null) "detail-more" else "detail-action-$label")
             .fillMaxHeight()
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 14.dp),

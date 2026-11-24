@@ -81,7 +81,9 @@ fun QuickNoteBar(modifier: Modifier = Modifier) {
 
     // 编辑器状态（跨收合/形变周期持有；首挂载播种=静态热缓存，静态空→磁盘草稿恢复
     // 两条路径不竞速——静态空才走磁盘，quick-note-draft.md §2.3）
-    val editorState = remember { NoteComposerEditorState(QuickNoteCache.rows) }
+    val editorState = remember {
+        NoteComposerEditorState(QuickNoteCache.rows).also { it.panelOpen = QuickNoteCache.panelOpen }
+    }
     LaunchedEffect(Unit) {
         if (QuickNoteCache.rows.isEmpty()) {
             val draft = restoreDraftFromDisk()
@@ -91,6 +93,8 @@ fun QuickNoteBar(modifier: Modifier = Modifier) {
                 editorState.loadRows(draft.segs)
                 editorState.pendingTags = draft.tags
             }
+            // 面板开合随草稿恢复（进程被杀重开幸存，2026-11-24）
+            if (draft != null && draft.panelOpen) editorState.panelOpen = true
         } else {
             editorState.loadRows(QuickNoteCache.rows)
             editorState.pendingTags = QuickNoteCache.tags

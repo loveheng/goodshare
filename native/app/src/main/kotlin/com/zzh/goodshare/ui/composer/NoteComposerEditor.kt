@@ -5,7 +5,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,7 +55,7 @@ internal const val TOOL_LAYER_DP = 48
  *  全程无 md 标记（所见即所得，序列化出口后移）。纯编辑器：保存路由/草稿持久化/
  *  面板外壳归宿主；宿主必须给**有界高度**（作曲层 LazyColumn 与浮层 Stack 挂载封装
  *  在本组件内部，宿主零感知）。 */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun NoteComposerEditor(
     state: NoteComposerEditorState,
@@ -87,12 +89,8 @@ fun NoteComposerEditor(
         }
     }
 
-    // ④ 切后台回来自动收盘（resumed 时键盘已失、回显过期）
-    val resumed by AppLifecycleHub.onResumed.collectAsStateWithLifecycle(initialValue = Unit)
-    DisposableEffect(resumed) {
-        state.closeFormatPanel()
-        onDispose {}
-    }
+    // ④ 修订（2026-11-24）：切后台不再自动收盘——退后台/回前台面板保持（用户拍板：
+    // 面板不随输入法与后台切换折叠）；进程被杀重开由 QuickNoteCache.panelOpen 恢复
 
     // 媒体获取链（两宿主同源）：③ 场景切换=媒体/标签动作前收浮层（动作回调内完成）
     val pipeline = rememberInsertPipeline(
@@ -181,7 +179,12 @@ fun NoteComposerEditor(
             onMdImport = { showMdImport = true },
             onTags = onTags,
         )
-        if (state.panelOpen) BlockFormatPanel(state)
+        if (state.panelOpen) BlockFormatPanel(state, Modifier.align(Alignment.BottomCenter))
+        // 调试仪器（format-panel）：IME 可见性时间线，与 closeFormatPanel 调用栈对齐
+        val imeVisibleDebug = WindowInsets.isImeVisible
+        LaunchedEffect(imeVisibleDebug) {
+            android.util.Log.d("format-panel", "imeVisible=$imeVisibleDebug panelOpen=${state.panelOpen}")
+        }
     }
     EditorDialogsHost(
         state = state,

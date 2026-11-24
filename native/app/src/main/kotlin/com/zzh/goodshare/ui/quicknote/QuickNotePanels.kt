@@ -16,6 +16,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -122,6 +124,13 @@ internal fun ExpandedPanelWithState(onCollapse: () -> Unit, editorState: NoteCom
     var showTagEditor by remember { mutableStateOf(false) }
 
     LaunchedEffect(editorState) {
+        // 面板开合随写随持久化（进程被杀重开后面板状态幸存，2026-11-24 实证）
+        launch {
+            snapshotFlow { editorState.panelOpen }.collect {
+                QuickNoteCache.panelOpen = it
+                scheduleDraftSave()
+            }
+        }
         editorState.onDirty = { rows ->
             QuickNoteCache.rows = rows
             scheduleDraftSave()
