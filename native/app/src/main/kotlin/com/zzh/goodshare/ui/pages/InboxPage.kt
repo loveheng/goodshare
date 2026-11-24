@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -203,28 +204,28 @@ internal fun HomeInbox(
                                 modifier = Modifier.padding(start = Insets.md.dp, top = Insets.sm.dp),
                             )
                         }
-                        items(pinned.size) { i ->
-                        val id = pinned[i].id!!
-                        GridCard(
-                            pinned[i],
-                            onOpen = { onOpenDetail(id) },
-                            selected = selection.isSelected(id),
-                            onTapOverride = if (selection.active) ({ selection.toggle(id) }) else null,
-                            onLongPress = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); selection.toggle(id) },
-                        )
-                    }
+                        // List 重载 + id 稳定 key：置顶迁移条目时按索引取值会撞上
+                        // count(旧快照)×lambda(新快照) 错位 → IndexOutOfBounds（2026-11-24 全量回归实证）
+                        items(pinned, key = { it.id!! }) { entry ->
+                            GridCard(
+                                entry,
+                                onOpen = { onOpenDetail(entry.id!!) },
+                                selected = selection.isSelected(entry.id!!),
+                                onTapOverride = if (selection.active) ({ selection.toggle(entry.id!!) }) else null,
+                                onLongPress = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); selection.toggle(entry.id!!) },
+                            )
+                        }
                         item(span = StaggeredGridItemSpan.FullLine) { Spacer(Modifier.height(Insets.lg.dp)) }
                     }
-                    items(items.size) { i ->
-                    val id = items[i].id!!
-                    GridCard(
-                        items[i],
-                        onOpen = { onOpenDetail(id) },
-                        selected = selection.isSelected(id),
-                        onTapOverride = if (selection.active) ({ selection.toggle(id) }) else null,
-                        onLongPress = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); selection.toggle(id) },
-                    )
-                }
+                    items(items, key = { it.id!! }) { entry ->
+                        GridCard(
+                            entry,
+                            onOpen = { onOpenDetail(entry.id!!) },
+                            selected = selection.isSelected(entry.id!!),
+                            onTapOverride = if (selection.active) ({ selection.toggle(entry.id!!) }) else null,
+                            onLongPress = { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); selection.toggle(entry.id!!) },
+                        )
+                    }
                 }
             }
         }

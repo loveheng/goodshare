@@ -88,6 +88,16 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 
 ## 待归并（inbox）
 
+- [cli-dpr-coordinate] editor-smoke 偶发 FAIL+详情页语义漂移：同一 tap_text 卡片有时开编辑面板有时开详情页，语义 click 与指针行为看似不等价 debug-bridge.sh tap_text/tap_bounds 对语义 bounds 再乘 dpr 3.5——Flutter 期语义树给逻辑坐标，原生契约给物理像素（AI_INTEGRATION §5 禁再乘 dpr）；×3.5 后坐标打飞，歪打在记点什么…输入框上开面板，造成『指针开面板/语义开详情』假象 CLI 物理坐标直用；跨端迁移期凡带坐标换算的脚本必对齐新契约 §5。此前 lessons 的 aar-semantics-vs-pointer 结论作废（是本 bug 假象）：语义句柄与指针点击在卡片上行为一致=开详情 (Ref: cli-dpr-coordinate) (Ref: debug-bridge-e2e)
+
+- [aar-semantics-vs-pointer] 假设 AAR tap_node 语义 click 与 tap_text 指针点击行为等价，改 tap_text 优先语义后 editor-smoke 语义漂移（编辑面板变详情页） Compose 卡片节点：performClick（semantics via）绑定的 onClick 是 onOpenDetail，而指针 tap 落点触发的是编辑面板入口——同一视觉卡片双入口，语义句柄与坐标命中走不同回调 语义等价须逐节点实证，不可框架级默认替换；tap_text=指针口径、语义 click 显式声明。配套规约：AAR 文档口径超前装机版时（wait_ui 未注册/ui_contains 无 label 兜底），框架做 native 优先+客户端兜底双层 (Ref: tap-equivalence) (Ref: debug-bridge-e2e)
+
+- [native-ui-inbox] 全量回归置顶动作后 App 启动即崩 IndexOutOfBoundsException（InboxPage.kt:219 items[i]），单用例跑不复现、连跑复现 LazyVerticalStaggeredGrid items(count){ items[i] } 模式：count 用旧快照、item lambda 读新 State 列表——置顶使条目在 pinned/items 间迁移时索引越界 改 List 重载 items(list, key={it.id!!}){ } 让 lambda 闭包条目本身、按 id 稳定追踪。回归钉：editor-smoke+selection-smoke 连续执行 (Ref: inbox-staggered-index) (Ref: debug-bridge-e2e)
+
+- [native-debug-bridge] ui-e2e 锚点断言「退出选择」恒 0 命中，但 ui-tree 文本列表肉眼可见该节点；tap_text 同样不中 Compose 选择面 ActionBar 等控件语义只挂 label(contentDescription) 不挂 text，text 锚点单字段匹配漏检；另 Node execFile stdin 管道不关闭会使 CLI 内 $(cat) 永久阻塞 ui-e2e treeFind 的 text 锚点兼容 label 字段；debug-bridge.sh stdin 读加 timeout 2 护栏；长按入口用 long_press semantics consumed 验证。回归钉：scripts/e2e/ui-e2e.mjs treeFind + selection-smoke 用例 (Ref: debug-bridge-anchor-label) (Ref: debug-bridge-e2e)
+
+- [native-debug-bridge] CapabilityRegistry.freeze 装配期抛 IllegalArgumentException（重复 edgeId / 未注册 actionId navigate）App 启动即崩；back 动作库内 findActivity(rootView.context) 真机取不到 Activity 回 navigator_unavailable freeze 期强校验：edgeId 全局唯一、step 引用的 actionId 必须已在 CapabilityRegistry.actionRegistry 注册；back 依赖 rootProvider 上下文链解析 Activity 本机不可达 edgeId 加节点前缀去重；actionRegistry.register(ActionDescriptor(navigate)) 委派 DebugActions 后再 freeze；back 宿主 actionHandler 前拦截委派 NavController.popBackStack。回归钉：native/app/src/debug/.../DebugBridgeWiring.kt 装配序列 (Ref: debug-bridge-capability-freeze) (Ref: debug-bridge-e2e)
+
 - [android-http] 含中文请求体 POST /mcp 0 字节响应挂死至超时、delete_item 真机未落库且无报错 serve() 以 Content-Length（字节单位）作 CharArray 长度按「字符」读 body——UTF-8 多字节时字节>字符永远读不满，服务端阻塞至 soTimeout 且外层 catch(Exception) 静默吞掉，响应永不写出 字节级 readLine(InputStream)（不预读）+ 字节级读 body 再 UTF-8 解码（McpHttpServer.kt serve()）；回归=native/app/src/test/kotlin/com/zzh/goodshare/mcp/McpHttpServerBodyTest (Ref: native-rewrite)
 
 （空——2026-11-22 归并清零：组合根-lazy重入/MCP-FGS-竞态/JNA-android变体 三件入 §native-rewrite 前置尾；联调-挂载归属核对与既有正文件重复仅删）

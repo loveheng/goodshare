@@ -186,9 +186,9 @@ discover_bridge() {
     | tr -d '\r' | tr '\n' ' ')"
   [ -n "${pids// /}" ] || return 1
   pids_g="$pids"
-  line="$(adb -s "$DEVICE" logcat -d 2>/dev/null \
+  line="$(timeout 5 adb -s "$DEVICE" logcat -d 2>/dev/null \
     | grep -aF 'token=' \
-    | grep -aF '[debug-bridge]' \
+    | grep -a 'debug-bridge' \
     | awk -v p="$pids" '
         BEGIN { n=split(p, a, /[ \t]+/); for (i=1;i<=n;i++) if (a[i] != "") ok[a[i]]=1 }
         ($3 in ok) || ($4 in ok) { last=$0 }
@@ -294,7 +294,9 @@ while [ $# -gt 0 ]; do
       shift 2
       valid_name "$NAME" || fail "非法 action: $NAME" "动作名须匹配 ^[a-z_][a-z0-9_-]*"
       if [ $# -gt 0 ]; then JSON_ARGS="$1"; shift
-      elif [ ! -t 0 ]; then STDIN_ARGS="$(cat)";
+      elif [ ! -t 0 ]; then
+        # stdin 护栏：Node execFile 等调用方 stdin 为不关闭的管道，$(cat) 会永久阻塞
+        STDIN_ARGS="$(timeout 2 cat 2>/dev/null || true)";
         [ -n "$STDIN_ARGS" ] && JSON_ARGS="$STDIN_ARGS"; fi
       ;;
     *) echo "unknown arg: $1" >&2; usage; exit 2 ;;
@@ -407,24 +409,16 @@ print(f'{hit[0]} {hit[1]}')
 " "$TAP_PAT" 2>&1)" || fail "未找到文本节点: $TAP_PAT" "检查 ui-tree 是否含该子串（tap_text 只匹配 text 节点）"
     TX="$(printf '%s' "$HIT" | cut -d' ' -f1)"
     TY="$(printf '%s' "$HIT" | cut -d' ' -f2)"
-    SCREEN="$(curl -sS --max-time 10 -H "$AUTH" "$BASE/debug/action" \
-      -X POST -H "$CONTENT" -d '{"action":"screen","args":{}}' 2>&1)" \
-      || fail "screen 端点请求失败" "$SCREEN"
-    DPR="$(printf '%s' "$SCREEN" | grep -o '"dpr":[0-9.]*' | cut -d: -f2)"
-    [ -n "$DPR" ] || fail "screen 端点未返回 dpr" "$SCREEN"
-    PX="$(awk "BEGIN{printf \"%d\", $TX * $DPR}")"
-    PY="$(awk "BEGIN{printf \"%d\", $TY * $DPR}")"
-    echo "[tap_text] '$TAP_PAT' → logical($TX,$TY) ×dpr($DPR) → device($PX,$PY)"
+    # 坐标契约（AI_INTEGRATION §5）：ui-tree bounds 即设备物理像素，禁再乘 dpr
+    # （×dpr 是 Flutter 期逻辑坐标口径的遗留——原生语义树坐标打飞，实�.tap 落到底栏，2026-11-24）
+    PX="$(printf '%s' "$HIT" | cut -d' ' -f1)"
+    PY="$(printf '%s' "$HIT" | cut -d' ' -f2)"
+    echo "[tap_text] '$TAP_PAT' → device($PX,$PY)（bounds 物理像素直用）"
     adb -s "$DEVICE" shell input tap "$PX" "$PY"
     exit $?
     ;;
   tap_bounds)
     assert_foreground
-    SCREEN="$(curl -sS --max-time 10 -H "$AUTH" "$BASE/debug/action" \
-      -X POST -H "$CONTENT" -d '{"action":"screen","args":{}}' 2>&1)" \
-      || fail "screen 端点请求失败" "$SCREEN"
-    DPR="$(printf '%s' "$SCREEN" | grep -o '"dpr":[0-9.]*' | cut -d: -f2)"
-    [ -n "$DPR" ] || fail "screen 端点未返回 dpr" "$SCREEN"
     X="$(printf '%s' "$BOUNDS" | cut -d, -f1)"
     Y="$(printf '%s' "$BOUNDS" | cut -d, -f2)"
     W="$(printf '%s' "$BOUNDS" | cut -d, -f3)"
@@ -432,9 +426,10 @@ print(f'{hit[0]} {hit[1]}')
     if [ -n "$W" ] && [ -n "$H" ]; then
       X="$(awk "BEGIN{print $X + $W/2}")"; Y="$(awk "BEGIN{print $Y + $H/2}")"
     fi
-    PX="$(awk "BEGIN{printf \"%d\", $X * $DPR}")"
-    PY="$(awk "BEGIN{printf \"%d\", $Y * $DPR}")"
-    echo "[tap_bounds] logical($X,$Y) ×dpr($DPR) → device($PX,$PY)"
+    # 坐标契约（AI_INTEGRATION §5）：ui-tree bounds 即设备物理像素，禁再乘 dpr（Flutter 期遗留）
+    PX="$(printf '%.0f' "$X" 2>/dev/null || echo "$X")"
+    PY="$(printf '%.0f' "$Y" 2>/dev/null || echo "$Y")"
+    echo "[tap_bounds] device($PX,$PY)（bounds 物理像素直用）"
     adb -s "$DEVICE" shell input tap "$PX" "$PY"
     exit $?
     ;;

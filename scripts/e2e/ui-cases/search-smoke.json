@@ -1,0 +1,14 @@
+{
+  "name": "search-smoke",
+  "desc": "搜索页冒烟：路由落点 + 空态语义锚点 + search_S1 基线对拍",
+  "steps": [
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "sleep_ms", "args": { "ms": 1000 } },
+    { "op": "navigate", "args": { "page": "search" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "search" } },
+    { "op": "uiContains", "args": { "anchor": { "text": "输入关键词搜索" } } },
+    { "op": "screenshot", "args": { "out": "search_S1.png" } },
+    { "op": "pixelCompare", "args": { "baseline": "search_S1" } }
+  ]
+}

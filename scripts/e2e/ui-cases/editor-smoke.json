@@ -1,0 +1,15 @@
+{
+  "name": "editor-smoke",
+  "desc": "速记面板链路：home tap 记点什么…输入框 → 编辑面板开（保存/撤销锚点）→ tap_node 收起 → 回基态（注意：卡片指针点击=开详情页，不开面板）",
+  "steps": [
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "tap_text", "args": { "text": "记点什么…" } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "保存" }, "timeout": 8 } },
+    { "op": "uiContains", "args": { "anchor": { "text": "撤销" } } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "label": "收起（内容保留在便签）" } } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "记点什么…" }, "timeout": 8 } },
+    { "op": "uiNotContains", "args": { "anchor": { "text": "保存" } } },
+    { "op": "routeEquals", "args": { "route": "home" } }
+  ]
+}

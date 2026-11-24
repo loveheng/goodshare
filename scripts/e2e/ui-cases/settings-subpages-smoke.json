@@ -1,0 +1,32 @@
+{
+  "name": "settings-subpages-smoke",
+  "desc": "设置子页链路：home 冷进入设置页 → swipe 滚动定位附件迁移入口 → wait_ui 确认可见 → tap_text 进子页 → 空态断言 → back 回 settings",
+  "steps": [
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "sleep_ms", "args": { "ms": 1000 } },
+    { "op": "navigate", "args": { "page": "settings" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "action", "args": { "name": "swipe", "json": { "dy": -800 } } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "action", "args": { "name": "swipe", "json": { "dy": -800 } } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "action", "args": { "name": "swipe", "json": { "dy": -800 } } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "action", "args": { "name": "swipe", "json": { "dy": -800 } } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "action", "args": { "name": "swipe", "json": { "dy": -800 } } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "action", "args": { "name": "swipe", "json": { "dy": -800 } } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "action", "args": { "name": "swipe", "json": { "dy": -800 } } },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "附件迁移" }, "timeout": 5 } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "text": "附件迁移" } } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "attachMigration" } },
+    { "op": "uiContains", "args": { "anchor": { "text": "没有需要迁移的引用附件" } } },
+    { "op": "back" },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "settings" } }
+  ]
+}

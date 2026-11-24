@@ -1,0 +1,13 @@
+{
+  "name": "back-repro",
+  "desc": "back 挂起归因复现用例：navigate→state→ui-tree→back 紧链（对应挂起现场的最小序列）",
+  "steps": [
+    { "op": "navigate", "args": { "page": "mcp" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "mcp" } },
+    { "op": "uiContains", "args": { "anchor": { "text": "MCP" } } },
+    { "op": "back" },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "home" } }
+  ]
+}

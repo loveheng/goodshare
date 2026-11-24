@@ -1,0 +1,15 @@
+{
+  "name": "selection-smoke",
+  "desc": "选择模式冒烟：长按卡片进入选择模式 → ActionBar 语义锚点 → tap_text 退出选择 → 回常态",
+  "steps": [
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "action", "args": { "name": "long_press", "json": { "text": "T5.2 升级链种子丙" } } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "退出选择" }, "timeout": 10 } },
+    { "op": "uiContains", "args": { "anchor": { "text": "已选" } } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "label": "置顶" } } },
+    { "op": "wait_ui", "args": { "anchor": { "text": "记点什么" }, "timeout": 10 } },
+    { "op": "uiContains", "args": { "anchor": { "text": "置顶" } } },
+    { "op": "routeEquals", "args": { "route": "home" } }
+  ]
+}

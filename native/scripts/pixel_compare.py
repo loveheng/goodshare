@@ -34,13 +34,18 @@ def compare(base_path, native_path, label):
     r = {"pair": label, "base_size": list(b.shape[:2]), "native_size": list(n.shape[:2])}
     if b.shape[1] != n.shape[1]:
         r["error"] = f"宽度不匹配 {b.shape[1]} vs {n.shape[1]}"; return r
-    # 物理口径（2026-11-23 修正）：基线帧顶=物理0、帧底=2716（Flutter window 底=nav bar 区上沿）
-    # native 帧=[141,2800)（裁 statusBar 141）——交集=[141,2716)：base 裁顶 141、native 裁底 84
-    base_off = 141
-    nat_trim = 2800 - 2716
-    bb = b[base_off:, :]
-    nn = n[:n.shape[0] - nat_trim, :]
-    r["offset"] = base_off
+    if b.shape == n.shape:
+        # 同介质同尺寸（native 基线期，2026-11-23 重采）：两侧均为 PixelCopy 裁 statusBar 帧，直拍
+        bb, nn = b, n
+        r["offset"] = 0
+    else:
+        # legacy 口径（Flutter 基线 vs native 帧）：基线帧顶=物理0、帧底=2716；native 帧=[141,2800)
+        # 交集=[141,2716)：base 裁顶 141、native 裁底 84
+        base_off = 141
+        nat_trim = 2800 - 2716
+        bb = b[base_off:, :]
+        nn = n[:n.shape[0] - nat_trim, :]
+        r["offset"] = base_off
     if bb.shape[0] != nn.shape[0] or bb.shape[1] != nn.shape[1]:
         r["error"] = f"交集尺寸不匹配 {bb.shape} vs {nn.shape}"; return r
     diffmap = np.abs(bb - nn).sum(axis=2)

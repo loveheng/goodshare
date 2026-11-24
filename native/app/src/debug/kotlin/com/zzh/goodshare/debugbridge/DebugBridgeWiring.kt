@@ -11,10 +11,19 @@ import androidx.navigation.NavController
 import com.appdebugbridge.DebugBridge
 import com.appdebugbridge.DebugRouteRegistry
 import com.appdebugbridge.action.DebugActions
+import com.appdebugbridge.actions.ActionDescriptor
+import com.appdebugbridge.actions.ActionResult
+import com.appdebugbridge.capabilities.CapabilityRegistry
+import com.appdebugbridge.capabilities.configure
+import com.appdebugbridge.compose.ComposeSemanticsCollector
+import com.appdebugbridge.orchestration.RunLifecycleListener
+import com.appdebugbridge.orchestration.RunRecord
+import com.appdebugbridge.orchestration.RunStatus
 import com.zzh.goodshare.Routes
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * T4.3b3 同介质采集端点（debug 变体专用；release 变体同名空实现编译期剔除）。
@@ -33,27 +42,95 @@ import java.util.concurrent.TimeUnit
  */
 object DebugBridgeWiring {
 
+    private const val TAG = "debug-bridge"
     private var started: DebugBridge? = null
     private var navRef: NavController? = null
+
+    /** 运行态版本号：路由跳转即递增（stateRevisionProvider 落定校验与 AI 缓存失效判据）。 */
+    private val stateRevision = AtomicLong(0)
 
     /** 幂等装配：Activity 重建仅刷新 nav 引用；桥进程级单例（库 running guard 兜底）。 */
     fun install(activity: Activity, nav: NavController) {
         navRef = nav
         if (started != null) return
+        // back 拦截：库的 back 走 findActivity(rootView.context)（真机实证取不到 Activity），
+        // 宿主侧直接委派 NavController 弹栈（须主线程，latch 同步等待）。
+        val backHandler: (Map<String, Any?>) -> Map<String, Any?> = {
+            val nav = navRef
+            val latch = CountDownLatch(1)
+            var popped = false
+            val t0 = System.currentTimeMillis()
+            Handler(Looper.getMainLooper()).post {
+                try {
+                    popped = nav?.popBackStack() ?: false
+                } finally {
+                    latch.countDown()
+                    Log.i(TAG, "backExec popped=$popped wait=${System.currentTimeMillis() - t0}ms")
+                }
+            }
+            latch.await(3, TimeUnit.SECONDS)
+            stateRevision.incrementAndGet()
+            Log.i(TAG, "backReq done popped=$popped wall=${System.currentTimeMillis() - t0}ms")
+            mapOf("ok" to true, "action" to "back", "popped" to popped)
+        }
+        val actions = DebugActions(
+            rootProvider = { activity.window?.decorView?.rootView },
+            // 动作面与观测面喂同一棵 Compose 投影树（漏传 = tap_node/long_press 等锚点动作 node_not_found）
+            nodeProvider = { ComposeSemanticsCollector.collect(activity.window?.decorView?.rootView) },
+            actionDriver = com.appdebugbridge.ui.ActionDriver.COMPOSE_SEMANTICS,
+            routeRegistry = DebugRouteRegistry(
+                mapOf(
+                    Routes.HOME to { navRef?.navigate(Routes.HOME) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                    Routes.SETTINGS to { navRef?.navigate(Routes.SETTINGS) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                    Routes.MCP to { navRef?.navigate(Routes.MCP) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                    Routes.SEARCH to { navRef?.navigate(Routes.SEARCH) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                ),
+            ),
+        )
+        // 能力图动作描述符：freeze 期校验 step 引用的 actionId 必须已注册（缺注册启动即崩）。
+        val capabilityRegistry = CapabilityRegistry().apply {
+            actionRegistry.register(
+                ActionDescriptor("navigate", "路由白名单跳转") { args, _ ->
+                    val result = actions.execute("navigate", args)
+                    ActionResult(ok = result != null)
+                },
+            )
+        }.configure {
+            domain("goodshare", "拾贝", Routes.HOME) {
+                node(Routes.HOME, "收件箱") {
+                    edge("to_settings", Routes.SETTINGS) { step("navigate", mapOf("page" to Routes.SETTINGS), requireConsumed = true) }
+                    edge("to_search", Routes.SEARCH) { step("navigate", mapOf("page" to Routes.SEARCH), requireConsumed = true) }
+                    edge("to_mcp", Routes.MCP) { step("navigate", mapOf("page" to Routes.MCP), requireConsumed = true) }
+                }
+                node(Routes.SETTINGS, "设置") {
+                    edge("settings_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                }
+                node(Routes.SEARCH, "搜索") {
+                    edge("search_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                }
+                node(Routes.MCP, "MCP") {
+                    edge("mcp_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                }
+            }
+        }.freeze()
         val bridge = DebugBridge(
             screenshotProvider = { NativeContentFrame.capture(activity) ?: throw IllegalStateException("capture failed（logcat [DEGRADE] 有因）") },
-            actionHandler = DebugActions(
-                rootProvider = { activity.window?.decorView?.rootView },
-                routeRegistry = DebugRouteRegistry(
-                    mapOf(
-                        Routes.HOME to { navRef?.navigate(Routes.HOME) { launchSingleTop = true } },
-                        Routes.SETTINGS to { navRef?.navigate(Routes.SETTINGS) { launchSingleTop = true } },
-                        Routes.MCP to { navRef?.navigate(Routes.MCP) { launchSingleTop = true } },
-                        Routes.SEARCH to { navRef?.navigate(Routes.SEARCH) { launchSingleTop = true } },
-                    ),
-                ),
-            )::execute,
+            debugNodeProvider = { ComposeSemanticsCollector.collect(activity.window?.decorView?.rootView) },
+            nodeSource = "compose",
+            actionHandler = { name, args -> if (name == "back") backHandler(args) else actions.execute(name, args) },
             currentNodeProvider = { navRef?.currentBackStackEntry?.destination?.route },
+            stateRevisionProvider = { stateRevision.get() },
+            idlingProvider = { true },
+            runLifecycleListener = object : RunLifecycleListener {
+                override fun onRunStart(record: RunRecord) {
+                    Log.i("debug-bridge", "run start ${record.runId}")
+                }
+
+                override fun onRunEnd(record: RunRecord, status: RunStatus) {
+                    Log.i("debug-bridge", "run end ${record.runId} status=$status")
+                }
+            },
+            capabilityRegistry = capabilityRegistry,
         )
         try {
             bridge.start()

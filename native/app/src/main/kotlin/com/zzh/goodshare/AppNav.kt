@@ -71,7 +71,8 @@ fun GoodshareNavHost(navController: NavHostController) {
             McpPage(onExit = { navController.popBackStack() })
         }
         composable(Routes.SETTINGS) {
-            // 装配锚：设置页 T4.6 落装
+            // T4.6 落装：设置页真身（onNavigate → update/taskQueue/recentDeleted/attachMigration/mcp）
+            SettingsPage(onNavigate = { navController.navigate(it) })
         }
         composable(Routes.UPDATE) {
             UpdatePage(onExit = { navController.popBackStack() })

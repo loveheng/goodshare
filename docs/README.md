@@ -69,6 +69,7 @@ updated: 2026-11-06
 - [rich-text-media.md](design/rich-text-media.md) — 富文本行内媒体块设计：Image/Audio/Video 三块类型的三出口语法、ContentBody 呈现（AspectRatio 占位/播放条/封面播放卡）、编辑态直接操纵、插入链路分期（音频先行，图片/视频 V2）；顶级媒体与行内媒体的边界划分。
 - [md-template-schema.md](design/md-template-schema.md) — Markdown 模板文件格式约定（V2 资产协议）：Front Matter Schema + `{{slot}}` 占位符、解析容忍度基线（不崩溃不乱码）、存储边界（documents/templates/ 不进条目、进备份）；渲染/执行见 agent-workflow-skill.md。
 - [native-rewrite-eval.md](design/native-rewrite-eval.md) — 全量原生 Android 迁移评估（draft，2026-11-20 拍板一步到位路线）：成本模型变化（AI 执行，验证对账为主约束）、模块迁移映射、生态缺口（PDF/公式排版）、E0~E5 执行阶段与在途工作改判、验收标准。
+- [debug-bridge-e2e.md](design/debug-bridge-e2e.md) — app-debug-bridge 原生 UI 自动化框架设计（draft，2026-11-23）：P1 声明式用例框架（步骤/断言原语 + JSON 报告）、P2 编排端点接线（capabilityRegistry/落定判据）、P3 用例资产（对拍/选择/设置与 MCP 冒烟），验证口径与 release 零影响约束。
 - [native-rewrite/behavior/README.md](design/native-rewrite/behavior/README.md) — 行为清单抽取通道（AI 施工规程载体）：生成通道禁读 Flutter 实现体、七字段清单模板、JIT 抽取与人工过目转正规程、golden 向量配套纪律。
 - [native-rewrite/behavior/e1-data-action.md](design/native-rewrite/behavior/e1-data-action.md) — E1 数据与核心域对账清单（draft，T1.8 收官）：Dart data/action 测试清单 ↔ :core 157 例镜像对照、markdown 通道方案 B 事实源与实然怪点、交付面清点与 C3/C4 对拍锚点。
 - [native-rewrite/behavior/e2-ai-domain.md](design/native-rewrite/behavior/e2-ai-domain.md) — E2 AI 域对账清单（draft，T2.10 收官）：AI 域测试清单 ↔ :core 267 例 + 真机 8/8 镜像对照、四项归属改判（E3/E4/E5）、T2.9 摘除拍板、E2 交付面与衔接清点。

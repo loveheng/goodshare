@@ -1,0 +1,18 @@
+{
+  "name": "smoke-navigation",
+  "desc": "P1 冒烟：home↔settings 导航 + routeEquals + uiContains + 截图留存（注：settings 页当前为装配锚空壳，只验路由落点）",
+  "steps": [
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "home" } },
+    { "op": "uiContains", "args": { "anchor": { "text": "拾贝 goodshare" } } },
+    { "op": "uiContains", "args": { "anchor": { "text": "保险箱" } } },
+    { "op": "screenshot", "args": { "out": "smoke-home.png" } },
+    { "op": "navigate", "args": { "page": "settings" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "settings" } },
+    { "op": "navigate", "args": { "page": "home" } },
+    { "op": "sleep_ms", "args": { "ms": 1500 } },
+    { "op": "routeEquals", "args": { "route": "home" } }
+  ]
+}
