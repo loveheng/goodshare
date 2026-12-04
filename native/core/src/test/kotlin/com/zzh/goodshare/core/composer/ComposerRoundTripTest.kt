@@ -84,22 +84,26 @@ class ComposerRoundTripTest {
     fun `有序规整出口重排`() {
         val md = "2. 甲\n3. 乙\n- 丙\n5. 丁\n"
         assertEquals("1. 甲\n2. 乙\n- 丙\n1. 丁\n", serializeTextTruthSpans(seedTextTruth(md)))
-        assertEquals("1. 甲\n2. 乙\n- 丙\n1. 丁\n", normalizeOrderedNumbers(md))
     }
 
     /** ① 动作产出经往返无损（落盘口径）。 */
     @Test
     fun `动作产出经往返无损`() {
-        val acted = enterWithMarker("- 甲\n- 乙", 7)!!.text
-        assertEquals("- 甲\n- 乙\n- 丙", serializeTextTruthSpans(seedTextTruth("${acted}丙")))
+        val acted = seedTextTruth("- 甲\n- 乙")
+        enterWithAttrs(acted, acted.plain.length) // 末行尾回车 → 续空项（属性）
+        assertEquals("- 甲\n- 乙\n- ", serializeTextTruthSpans(acted))
 
-        val todo = enterWithMarker("- [x] 甲", 7)!!.text
-        assertEquals("- [x] 甲\n- [ ] 丙", serializeTextTruthSpans(seedTextTruth("${todo}丙")))
-        val outdent = backspaceOutdent("x\n- 乙", 2)!!.text
-        assertEquals("x\n乙", serializeTextTruthSpans(seedTextTruth(outdent)))
+        val todo = seedTextTruth("- [x] 甲")
+        enterWithAttrs(todo, todo.plain.length)
+        assertEquals("- [x] 甲\n- [ ] ", serializeTextTruthSpans(todo))
 
-        val toggled = toggleTodo("- [ ] 甲", 0)!!.text
-        assertEquals("- [x] 甲", serializeTextTruthSpans(seedTextTruth(toggled)))
+        val outdent = seedTextTruth("x\n- 乙")
+        backspaceOutdentAttrs(outdent, 2) // 行首退格 → 出列（摘属性）
+        assertEquals("x\n乙", serializeTextTruthSpans(outdent))
+
+        val toggled = seedTextTruth("- [ ] 甲")
+        assertTrue(toggleTodoAt(toggled, 0))
+        assertEquals("- [x] 甲", serializeTextTruthSpans(toggled))
     }
 
     /** ① 行内样式：粗体 run 在含标记文本上往返不变形。 */

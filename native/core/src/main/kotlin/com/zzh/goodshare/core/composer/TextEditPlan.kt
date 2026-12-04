@@ -56,5 +56,3 @@ fun detectStructuralDeletion(oldPlain: String, newPlain: String): Boolean {
     return lostNewline || hasMarker
 }
 
-/** 文本真相序列化出口的恒等形态：「保存 md = 文本本身」——恒等 + 有序组落盘规整。 */
-fun serializeTextTruth(text: String): String = normalizeOrderedNumbers(text)

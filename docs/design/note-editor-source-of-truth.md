@@ -251,6 +251,15 @@ flowchart TD
    参差」——已知取舍，IME 安全优先，devlog 2026-10-07 拍板）。零宽版若未来真机验证
    IME 无碍可再评估，但不作为默认。
 
+> **[2026-11-28 修正·行属性真相]** 本节所述 buffer↔display 双形状问题已从根上消灭：
+> 原生引擎（native/core composer）改为**行属性真相**——plain 零标记（正文永不携带
+> `- `/`# ` 等前缀），行身份（H1/H2/列表/待办/引用）落在 levelRuns/listRuns 行属性
+> run 上（唯一事实源），序列化出口按属性再生 marker（human_md 格式不变，MCP 契约
+> 冻结）。S1 显隐/Reveal/零宽映射/hiddenMarkerRanges/OffsetMapping 补偿整体退役，
+> 渲染为恒等 AnnotatedString。上列 1–5 条为历史口径（Flutter 面与原生迁移过渡期），
+> 现行唯一事实源 = 行属性模型；有序序号渲染时实时推算，不再有字面序号规整
+> （Renumber 退役）。
+
 ### 4.6 显式不做的事
 
 - **v1 不做行级缓存。** 单行 parse 是 O(行长)，肉眼不可察；引入缓存等于把「简单」

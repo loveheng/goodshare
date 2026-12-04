@@ -1,6 +1,12 @@
 package com.zzh.goodshare.core.composer
 
-/** 动作结果：新文本 + 新光标（null = 动作不适用，调用方放行既有逻辑）。 */
+/** 浮层选块·目标类型（引导层）：把光标行直设为下列之一。有序是列表的自动派生变体，
+ *  不由面板直设（有序走回车续号）。 */
+enum class LineKindTarget { PLAIN, H1, H2, BULLET, QUOTE, TODO }
+
+/** 动作结果（行属性版）：文本仅 \n 类变更；行身份变更直接落在 runs 上。
+ *  旧 marker 文本编辑（enterWithMarker/backspaceOutdent/setLineLevel/setLineKindAction）
+ *  全部退役——plain 零标记，行属性 run 是行身份唯一事实源（2026-11-28 拍板）。 */
 data class TextActionResult(val text: String, val caret: Int)
 
 /** 行区间（含行内偏移定位的公共 helper）：[start, end)，end = '\n' 位置或文本长（不含行尾）。 */
@@ -16,135 +22,144 @@ internal fun lineRangeAt(text: String, caret: Int): Pair<Int, Int>? {
     return null
 }
 
-/** 行首列表标记的字面前缀（回车续标记用；todo 新项恒未勾选）。 */
-private fun markerPrefix(kind: SpanListKind): String = when (kind) {
-    SpanListKind.BULLET -> "- "
-    SpanListKind.TODO -> "- [ ] "
-    SpanListKind.ORDERED -> ""
+internal fun lineStartAt(text: String, caret: Int): Int {
+    var s = caret
+    while (s > 0 && text[s - 1] != '\n') s--
+    return s
 }
 
-/** 回车落在 [caret]（文本真相版，quick_note_text_actions.dart enterWithMarker 镜像）：
- *  - 空列表项（标记后无正文）：退出列表——删掉本行标记，插 `\n`，新行回正文；
- *  - 列表项且光标在正文区：插 `\n` + 新行同类型标记（todo 恒 `[ ]` 不继承勾选；
- *    有序新行字面序号 = 当前行 + 1）；
- *  - 光标在标记区内（正在编辑标记本身）：只插 `\n`，不续标记；
- *  - 标题行：插 `\n`，新行回正文（档位止于本行）；
- *  - 纯文本行：只插 `\n`（调用方既有拆段/软换行逻辑接管）。
- *  选区塌缩由调用方保证。 */
-fun enterWithMarker(text: String, caret: Int): TextActionResult? {
-    val range = lineRangeAt(text, caret) ?: return null
-    val (start, end) = range
-    val line = text.substring(start, end)
-    val shape = parseLine(line)
-    val localCaret = caret - start
+internal fun lineEndAt(text: String, caret: Int): Int =
+    text.indexOf('\n', caret).let { if (it < 0) text.length else it }
 
-    // 空列表项 → 退出列表：标记换成换行（删标记 + 落到新空行）
-    if (shape.isList && shape.bodyStart >= line.length) {
-        val newText = text.replaceRange(start, end, "\n")
-        return TextActionResult(newText, start)
+/** caret 所在行的列表/引用属性 run（覆盖该行，含续行延伸的宿主 run）。QUOTE 亦命中。 */
+fun listRunCovering(spans: QuickNoteSpans, caret: Int): SpanListRun? =
+    spans.listRuns.firstOrNull { it.start <= caret && caret <= it.end }
+
+/** 行属性直设：把 [caret] 所在行的行身份改为 [target]。
+ *  plain 零标记——本操作不改编文本，只增删行属性 run（跨续行的宿主 run 拆界保留）。
+ *  返回 false = 已是目标（调用方不记撤销步）。 */
+fun setLineKindAt(spans: QuickNoteSpans, caret: Int, target: LineKindTarget): Boolean {
+    if (caret < 0 || caret > spans.plain.length) return false
+    if (lineAttrSatisfied(spans, caret, target)) return false
+    val ls = lineStartAt(spans.plain, caret)
+    val le = lineEndAt(spans.plain, caret)
+    clearLineAttrs(spans, ls, le)
+    when (target) {
+        LineKindTarget.PLAIN -> Unit
+        LineKindTarget.H1 -> spans.levelRuns.add(SpanLevelRun(ls, le, 1))
+        LineKindTarget.H2 -> spans.levelRuns.add(SpanLevelRun(ls, le, 2))
+        LineKindTarget.BULLET -> spans.listRuns.add(SpanListRun(ls, le, SpanListKind.BULLET))
+        LineKindTarget.QUOTE -> spans.listRuns.add(SpanListRun(ls, le, SpanListKind.QUOTE))
+        LineKindTarget.TODO -> spans.listRuns.add(SpanListRun(ls, le, SpanListKind.TODO))
     }
+    return true
+}
 
-    var insert = "\n"
-    if (shape.isList && localCaret > shape.markerEnd) {
-        val prefix = if (shape.listKind == SpanListKind.ORDERED) {
-            val num = Regex("^\\s*(\\d+)").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-            "${num + 1}. "
-        } else {
-            markerPrefix(shape.listKind!!)
+/** 行属性预检（零变异）：[caret] 行的行身份是否已等于 [target]。
+ *  供调用方在快照（beginStructuralStep）前判定「已是目标」，避免变异污染 PRE 快照。 */
+fun lineAttrSatisfied(spans: QuickNoteSpans, caret: Int, target: LineKindTarget): Boolean {
+    if (caret < 0 || caret > spans.plain.length) return false
+    val ls = lineStartAt(spans.plain, caret)
+    val le = lineEndAt(spans.plain, caret)
+    val listRun = spans.listRuns.firstOrNull { it.start <= ls && it.end >= le }
+    val levelRun = spans.levelRuns.firstOrNull { it.start <= ls && it.end >= le }
+    return when (target) {
+        LineKindTarget.PLAIN -> listRun == null && levelRun == null
+        LineKindTarget.H1 -> listRun == null && levelRun?.level == 1
+        LineKindTarget.H2 -> listRun == null && levelRun?.level == 2
+        LineKindTarget.BULLET -> listRun?.kind == SpanListKind.BULLET
+        LineKindTarget.QUOTE -> listRun?.kind == SpanListKind.QUOTE
+        LineKindTarget.TODO -> listRun?.kind == SpanListKind.TODO
+    }
+}
+
+/** 勾选翻转（行属性版）：翻转 [lineStart] 行待办 run 的 done。非待办行返回 false。 */
+fun toggleTodoAt(spans: QuickNoteSpans, lineStart: Int): Boolean {
+    val r = spans.listRuns.firstOrNull {
+        it.start == lineStart && it.kind == SpanListKind.TODO
+    } ?: return false
+    val i = spans.listRuns.indexOf(r)
+    spans.listRuns[i] = r.copy(done = !r.done)
+    return true
+}
+
+/** 摘除 [ls, le] 行的行属性（list/level/quote）；跨续行的宿主 run 拆界保留其余行身份。 */
+internal fun clearLineAttrs(spans: QuickNoteSpans, ls: Int, le: Int) {
+    val affectedLists = spans.listRuns.filter { it.start <= le && it.end >= ls }
+    for (r in affectedLists) {
+        spans.listRuns.remove(r)
+        if (r.start < ls) spans.listRuns.add(SpanListRun(r.start, ls, r.kind, r.done))
+        if (r.end > le) spans.listRuns.add(SpanListRun(le + 1, r.end, r.kind, r.done))
+    }
+    val affectedLevels = spans.levelRuns.filter { it.start <= le && it.end >= ls }
+    for (r in affectedLevels) {
+        spans.levelRuns.remove(r)
+        if (r.start < ls) spans.levelRuns.add(SpanLevelRun(r.start, ls, r.level))
+        if (r.end > le) spans.levelRuns.add(SpanLevelRun(le + 1, r.end, r.level))
+    }
+}
+
+/** 回车·行属性版（替代旧 enterWithMarker）：在 [caret] 处插 `\n`。
+ *  - caret 行有列表属性（BULLET/TODO/ORDERED）：
+ *    - 行体（caret 前）为空 → 退出列表：摘该行属性，新行回正文；
+ *    - 行体非空 → 行 1 保留属性，新行继承同 kind（done=false）；
+ *  - 其他行（正文/标题/引用）：只插 `\n`（标题档位止于本行——随动机器重 snap）。
+ *  runs 原地更新（adjust 随动 + 属性接续修补）。返回新文本与光标。 */
+fun enterWithAttrs(s: QuickNoteSpans, caret: Int): TextActionResult {
+    val old = s.plain
+    val ls = lineStartAt(old, caret)
+    val bodyBlank = old.substring(ls, caret).isBlank()
+    val newText = old.replaceRange(caret, caret, "\n")
+    s.levelRuns = adjustQuickNoteLevelRuns(s.levelRuns, old, newText).toMutableList()
+    s.codeRuns = adjustQuickNoteCodeRuns(s.codeRuns, old, newText).toMutableList()
+    s.runs = adjustRuns(s.runs, caret, caret, 1).toMutableList()
+
+    // list runs 不走 adjustQuickNoteListRuns——其重锚规则会把插入点上的零宽空项 run 锚到
+    // 下一行（winEnd），导致下方接续/退出判定按旧 caret 找不到 run（真机实证：列表永不
+    // 退出，\n 无限累积）。此处按边界语义手工分配：
+    //   行 1 侧不动 / 行 2 之后平移 / 覆盖插入点按行体与零宽区分续项、下移、退出。
+    val newRuns = mutableListOf<SpanListRun>()
+    for (r in s.listRuns) {
+        val covering = r.start <= caret && caret <= r.end
+        when {
+            !covering -> if (r.end <= caret) newRuns.add(r)
+                else newRuns.add(SpanListRun(r.start + 1, r.end + 1, r.kind, r.done))
+            r.kind == SpanListKind.QUOTE -> {
+                // 引用：行 1 保留属性，新行回正文；行首插入则属性随内容行下移
+                if (r.start < caret) newRuns.add(SpanListRun(r.start, caret, r.kind, r.done))
+                else newRuns.add(SpanListRun(caret + 1, r.end + 1, r.kind, r.done))
+            }
+            !bodyBlank -> {
+                // 续项：行 1 截短保留，新行继承同 kind（done=false）
+                if (r.start < caret) newRuns.add(SpanListRun(r.start, caret, r.kind, r.done))
+                newRuns.add(SpanListRun(caret + 1, r.end + 1, r.kind, false))
+            }
+            r.end > caret -> {
+                // caret 在行首且行有内容：属性随内容行下移
+                newRuns.add(SpanListRun(caret + 1, r.end + 1, r.kind, r.done))
+            }
+            // 其余 = 零宽空项 run 且行体空 → 退出列表：整 run 丢弃
         }
-        insert = "\n$prefix"
     }
-    val newText = text.replaceRange(caret, caret, insert)
-    return TextActionResult(newText, caret + insert.length)
+    s.listRuns = newRuns
+    s.plain = newText
+    // 选区推进：光标必须落 \n 之后（旧缺陷——仅改文本不推进选区，reflect 后光标停在
+    // 原位，后续回车在旧光标处反复插 \n，空项退出永不可达——真机 2026-11-28 实证）
+    s.selBase = caret + 1
+    s.selExtent = caret + 1
+    return TextActionResult(newText, caret + 1)
 }
 
-/** 行首退格（文本真相版）：光标塌缩在标记行行首（caret==0 或前一字符为 `\n`）时删掉
- *  本行标记（出列回正文），`\n` 不动；否则返回 null（并行/删字符归既有文本变更路径）。 */
-fun backspaceOutdent(text: String, caret: Int): TextActionResult? {
-    if (caret < 0 || caret > text.length) return null
-    if (caret != 0 && text[caret - 1] != '\n') return null
-    val range = lineRangeAt(text, caret) ?: return null
-    val (start, end) = range
-    val shape = parseLine(text.substring(start, end))
-    if (!shape.isList && !shape.isHeading) return null
-    val newText = text.replaceRange(start, start + shape.markerEnd, "")
-    return TextActionResult(newText, start)
-}
-
-/** 勾选翻转（文本真相版）：翻转 [lineStart] 行内 `[ ]` ↔ `[x]` 字面（`[X]` 大写同归翻转）。
- *  非待办行返回 null。 */
-fun toggleTodo(text: String, lineStart: Int): TextActionResult? {
-    if (lineStart < 0 || lineStart >= text.length) return null
-    val end = text.indexOf('\n', lineStart)
-    val lineEnd = if (end < 0) text.length else end
-    val line = text.substring(lineStart, lineEnd)
-    val shape = parseLine(line)
-    if (!shape.isList || shape.listKind != SpanListKind.TODO) return null
-    // 字面里找勾选框（裸写与 `- ` 前缀都在标记区内）
-    val cbStart = line.indexOf('[', 0)
-    val cbEnd: Int
-    val replacement: String
-    if (line.startsWith("[x]", cbStart) || line.startsWith("[X]", cbStart)) {
-        cbEnd = cbStart + 3
-        replacement = "[ ]"
-    } else if (line.startsWith("[ ]", cbStart)) {
-        cbEnd = cbStart + 3
-        replacement = "[x]"
-    } else {
-        return null // 标记已被剥掉（转换后状态）——文本真相下不应发生
-    }
-    val newText = text.replaceRange(lineStart + cbStart, lineStart + cbEnd, replacement)
-    return TextActionResult(newText, lineStart + cbStart + 2)
-}
-
-/** 档位直设（文本真相版）：[caret] 所在行 level>0 → 行首写「`#`×level + 空格」前缀
- *  （与 headingRe 同源——写成 `#1 ` 派生产不出档位，保存即丢）；level==0 → 删行首标记
- *  回正文。返回 null = 行无变化（已是目标档位/越界）。 */
-fun setLineLevel(text: String, caret: Int, level: Int): TextActionResult? {
-    if (caret < 0 || caret > text.length || level < 0 || level > 6) return null
-    val range = lineRangeAt(text, caret) ?: return null
-    val (start, end) = range
-    val line = text.substring(start, end)
-    val shape = parseLine(line)
-    if (level == 0) {
-        if (shape.markerEnd == 0) return null
-        val newText = text.replaceRange(start, start + shape.markerEnd, "")
-        return TextActionResult(newText, (caret - shape.markerEnd).coerceIn(0, newText.length))
-    }
-    val prefix = "${"#".repeat(level)} "
-    if (shape.isHeading && shape.level == level) return null
-    // 换挡：替换旧标记（含标题档位与列表标记）；正文起手：插前缀
-    val oldLen = if (shape.isHeading || shape.isList) shape.markerEnd else 0
-    val newText = text.replaceRange(start, start + oldLen, prefix)
-    return TextActionResult(newText, caret - oldLen + prefix.length)
-}
-
-/** 浮层选块·目标类型（引导层）：把光标行直设为下列之一。有序是列表的自动派生变体，
- *  不由面板直设（有序走回车续号）。待办 2026-10-08 回归浮层：建行走本枚举写 `- [ ] `，
- *  翻勾选仍走 [toggleTodo]。 */
-enum class LineKindTarget { PLAIN, H1, H2, BULLET, QUOTE, TODO }
-
-/** 段类型直设（文本真相，与 [setLineLevel] 同源）：把 [caret] 所在行整行直设为 [target]
- *  语义。复用 parseLine.markerEnd 原子替换行首标记区（零坐标搬运）。返回 null = 已是目标
- *  （无变化，调用方不记撤销步）。 */
-fun setLineKindAction(text: String, caret: Int, target: LineKindTarget): TextActionResult? {
-    if (caret < 0 || caret > text.length) return null
-    val range = lineRangeAt(text, caret) ?: return null
-    val (start, end) = range
-    val line = text.substring(start, end)
-    val shape = parseLine(line)
-    val desired = when (target) {
-        LineKindTarget.PLAIN -> ""
-        LineKindTarget.H1 -> "# "
-        LineKindTarget.H2 -> "## "
-        LineKindTarget.BULLET -> "- "
-        LineKindTarget.QUOTE -> "> "
-        LineKindTarget.TODO -> "- [ ] "
-    }
-    // 已是目标（含裸勾选框/todo/有序等非显式类型——需显式转才清）：仅当旧标记区字面
-    // 等于目标前缀才视为无变化，避免重复改写搅动 undo。
-    if (line.substring(0, shape.markerEnd) == desired) return null
-    val newText = text.replaceRange(start, start + shape.markerEnd, desired)
-    val newCaret = (caret - shape.markerEnd + desired.length).coerceIn(0, newText.length)
-    return TextActionResult(newText, newCaret)
+/** 行首退格·行属性版：[caret] 在行首且该行有行属性 → 摘属性回正文（文本不变）。
+ *  返回 false = 非属性行行首（并行/删字符归既有文本变更路径）。 */
+fun backspaceOutdentAttrs(s: QuickNoteSpans, caret: Int): Boolean {
+    if (caret < 0 || caret > s.plain.length) return false
+    if (caret != 0 && s.plain[caret - 1] != '\n') return false
+    val ls = lineStartAt(s.plain, caret)
+    val le = lineEndAt(s.plain, caret)
+    val hasAttr = s.listRuns.any { it.start <= ls && ls < it.end } ||
+        s.levelRuns.any { it.start <= ls && ls < it.end }
+    if (!hasAttr) return false
+    clearLineAttrs(s, ls, le)
+    return true
 }

@@ -2,8 +2,9 @@ package com.zzh.goodshare.core.composer
 
 /** 文本变更点与键盘路由（ComposerDoc 扩展，composer_doc.dart 同名段镜像）。 */
 
-/** 控制器文本 → 段状态随动（行内 runs 字符级 + 激活 mark 落插入段 + 行级档位按行重
- *  snap），选择区同源记账。 */
+/** 控制器文本 → 段状态随动（行内 runs 字符级 + 激活 mark 落插入段 + 行属性按窗随动），
+ *  选择区同源记账。行属性真相：runs 不再从文本反解——文本变更只做坐标随动（SpanAdjust），
+ *  行身份只经显式动作（面板选块/续项/退列）变更。 */
 internal fun ComposerDoc.syncSegFromCtrl(
     seg: NoteTextSeg,
     text: String,
@@ -17,42 +18,40 @@ internal fun ComposerDoc.syncSegFromCtrl(
     if (insLen > 0) {
         for (m in activeMarks) seg.spans.runs.add(InlineRun(s0, s0 + insLen, m))
     }
+    seg.spans.levelRuns = adjustQuickNoteLevelRuns(seg.spans.levelRuns, seg.spans.plain, text).toMutableList()
+    seg.spans.listRuns = adjustQuickNoteListRuns(seg.spans.listRuns, seg.spans.plain, text).toMutableList()
+    seg.spans.codeRuns = adjustQuickNoteCodeRuns(seg.spans.codeRuns, seg.spans.plain, text).toMutableList()
     seg.spans.plain = text
-    deriveLineRuns(seg.spans)
+    extendListContinuations(seg.spans)
     seg.spans.selBase = selBase
     seg.spans.selExtent = selExtent
 }
 
 internal fun ComposerDoc.isListLineAt(seg: NoteTextSeg, caret: Int): Boolean {
     val line = quickNoteLineRangeAt(seg.spans, caret) ?: return false
-    return quickNoteListRunAt(seg.spans, line.first) != null
+    return quickNoteListRunAt(seg.spans, line.first)
+        .let { it != null && it.kind != SpanListKind.QUOTE }
 }
 
-internal fun lineStartAt(text: String, caret: Int): Int {
-    var s = caret
-    while (s > 0 && text[s - 1] != '\n') s--
-    return s
+/** 光标所在行是空列表项 → 返回其行首；否则 null。用于防误退判定与 latch 维护。
+ *  行属性真相：空项 = 零长行 + 零宽列表 run 锚定行首。 */
+internal fun emptyItemLineStartAt(spans: QuickNoteSpans, caret: Int): Int? {
+    val start = lineStartAt(spans.plain, caret)
+    val end = lineEndAt(spans.plain, caret)
+    if (end > start) return null // 行体非空
+    return if (spans.listRuns.any { it.start <= start && start <= it.end && it.kind != SpanListKind.QUOTE }) {
+        start
+    } else {
+        null
+    }
 }
 
-/** 光标所在行是空列表项 → 返回其行首；否则 null。用于防误退判定与 latch 维护。 */
-internal fun emptyItemLineStartAt(text: String, caret: Int): Int? {
-    val start = lineStartAt(text, caret)
-    val end = text.indexOf('\n', start)
-    val lineEnd = if (end < 0) text.length else end
-    if (lineEnd <= start) return null // 整行空（含 \n 本体）非列表项
-    val shape = parseLine(text.substring(start, lineEnd))
-    if (shape.isList && shape.bodyStart >= lineEnd - start) return start
-    return null
-}
-
-/** 应用回车结果并维护空项退出 latch；同时触发有序组局部重编号（B 专项，动作层离散点）。 */
+/** 应用回车（行属性版）：插 \n + 属性接续（续项继承/空项退出）。 */
 internal fun ComposerDoc.commitEnter(seg: NoteTextSeg, r: TextActionResult) {
-    val (nt, nc) = renumberOrderedGroup(r.text, r.caret)
-    seg.spans.plain = nt
-    seg.spans.selBase = nc
-    seg.spans.selExtent = nc
-    deriveLineRuns(seg.spans)
-    val empty = emptyItemLineStartAt(nt, nc)
+    seg.spans.plain = r.text
+    seg.spans.selBase = r.caret
+    seg.spans.selExtent = r.caret
+    val empty = emptyItemLineStartAt(seg.spans, r.caret)
     armedEmptyExit = if (empty == null) null else seg.id to empty
 }
 
@@ -71,24 +70,35 @@ fun ComposerDoc.applyTextEdit(
     if (plan.kind != TextEditKind.LIST_ENTER) armedEmptyExit = null
     when (plan.kind) {
         TextEditKind.LIST_ENTER -> {
-            // 与物理回车同源——去掉 IME 已插入的 \n，交给 enterWithMarker 统一决定
-            //（续标记/空项退出），再写回。
             beginStructuralStep(asTextEdit = true)
-            val base = next.text.replaceRange(plan.start, plan.start + 1, "")
-            // 中困惑 #C 防误退（软键盘主路）：空项首次回车回退插入的 \n，保留列表，
-            // 需再按一次才退列；新建空项（latch 已武装）维持「再按即退」自然手势。
-            val emptyStart = emptyItemLineStartAt(base, plan.start)
-            if (emptyStart != null && armedEmptyExit != (seg.id to emptyStart)) {
-                armedEmptyExit = seg.id to emptyStart
-                val keep = emptyStart + parseLine(base.substring(emptyStart)).markerEnd
-                syncSegFromCtrl(seg, base, keep, keep)
+            // 中困惑 #C 防误退（软键盘主路）：空项首次回车吞 \n 保留列表，再按才退列。
+            // 行属性真相：空项 = \n 恰在行首（行体空）+ 零宽列表 run 锚定行首。
+            val lineStart1 = lineStartAt(oldPlain, plan.start)
+            val emptyNow = plan.start == lineStart1 &&
+                seg.spans.listRuns.any {
+                    it.start <= plan.start && plan.start <= it.end && it.kind != SpanListKind.QUOTE
+                }
+            if (emptyNow && armedEmptyExit != (seg.id to plan.start)) {
+                armedEmptyExit = seg.id to plan.start
+                recordOp(StructureOp(seg.id, "listEnterEmptyHold"))
                 mergePending(EditOutcome(textEdited = true))
                 return
             }
-            val r = enterWithMarker(base, plan.start) ?: TextActionResult(next.text, plan.start + 1)
-            commitEnter(seg, r)
+            val r = enterWithAttrs(seg.spans, plan.start)
             recordOp(StructureOp(seg.id, "listEnter"))
-            mergePending(EditOutcome(needsRebuild = true, clearActiveMarks = true))
+            val empty = emptyItemLineStartAt(seg.spans, r.caret)
+            armedEmptyExit = if (empty == null) null else seg.id to empty
+            // 段内文本变更不触发结构重建（needsRebuild 会令 rebuildTick++ → UI 层
+            // key(rebuildTick) 销毁重建整个作曲器子树 → 焦点丢失 IME 收起——真机实证）。
+            // 焦点回传必须带：reflect 换镜像值后无人重申焦点则 IME 连接断开收起。
+            mergePending(
+                EditOutcome(
+                    textEdited = true,
+                    focusSegId = seg.id,
+                    focusCaret = r.caret,
+                    clearActiveMarks = true,
+                ),
+            )
             return
         }
         TextEditKind.SPLIT_LINES -> {
@@ -103,22 +113,13 @@ fun ComposerDoc.applyTextEdit(
         }
         TextEditKind.INLINE -> {}
     }
-    // B+ 收口（治 #3 编辑期空洞序号）：删除型结构性变更在内存中一次性合成最终文本，
-    // 与本次编辑原子落盘、记单步撤销；IME 组合态绝热（门禁1），普通删字 O(1) 放行
-    //（门禁2 detectStructuralDeletion）。
-    var finalText = next.text
-    var finalCaret = next.selExtent
-    if (!next.composingActive && detectStructuralDeletion(oldPlain, next.text)) {
-        val (rt, rc) = renumberOrderedGroup(next.text, finalCaret)
-        finalText = rt
-        finalCaret = rc
-    }
-    syncSegFromCtrl(seg, finalText, finalCaret, finalCaret, activeMarks)
+    // 行属性真相：有序序号实时推算，删除文本不再产生「序号空洞」——旧 B+ 重编收口退役。
+    syncSegFromCtrl(seg, next.text, next.selExtent, next.selExtent, activeMarks)
     // ops 日志：文本变更 = 插入/删除（据 LCS 夹出区间，与 trackUndo 同口径）。
-    val (s0, e0) = spanChangeRange(oldPlain, finalText)
-    val insLen = finalText.length - oldPlain.length + (e0 - s0)
+    val (s0, e0) = spanChangeRange(oldPlain, next.text)
+    val insLen = next.text.length - oldPlain.length + (e0 - s0)
     if (insLen > 0) {
-        recordOp(InsertTextOp(seg.id, s0, finalText.substring(s0, s0 + insLen)))
+        recordOp(InsertTextOp(seg.id, s0, next.text.substring(s0, s0 + insLen)))
     }
     if (e0 > s0) {
         recordOp(DeleteOp(seg.id, s0, e0))
@@ -137,18 +138,28 @@ internal fun ComposerDoc.materializeNewlines(seg: NoteTextSeg, start: Int, inser
         val k = start + i
         val local = k - base
         if (local < 0 || local >= cur.spans.plain.length) continue
+        // 软键盘回车（IME 组合期）与多行粘贴都走本路：拆点所在行若是列表行，
+        // 右段首行必须继承延续属性——否则软键盘回车不续项（真机 2026-11-28 用户报障）。
+        val lineStart = lineStartAt(cur.spans.plain, local)
+        val host = cur.spans.listRuns.firstOrNull {
+            it.start <= lineStart && local <= it.end && it.kind != SpanListKind.QUOTE
+        }
+        val bodyBlank = cur.spans.plain.substring(lineStart, local).isBlank()
         val (l, r0) = splitQuickNoteSpansAt(cur.spans, local)
         val (_, r) = splitQuickNoteSpansAt(r0, 1) // 丢弃 \n 本体
         cur.spans = l
-        // 文本真相：拆段后重派生，保证 run 视图与各自 plain 逐行贴合。
-        deriveLineRuns(cur.spans)
         val tail = NoteTextSeg().also { it.spans = r }
-        deriveLineRuns(tail.spans)
+        if (host != null && !bodyBlank) {
+            // 右段首行继承同 kind（done=false）；行体空（空项上拆行）→ 不继承=自然退出
+            val rightEnd = tail.spans.plain.indexOf('\n').let { if (it < 0) tail.spans.plain.length else it }
+            tail.spans.listRuns.add(SpanListRun(0, rightEnd, host.kind, false))
+        }
         val idx = segs.indexOf(cur)
         segs.add(idx + 1, tail)
         base = k + 1
         cur = tail
     }
+    extendListContinuations(seg.spans)
     mergePending(
         EditOutcome(
             focusSegId = cur.id,
@@ -157,4 +168,31 @@ internal fun ComposerDoc.materializeNewlines(seg: NoteTextSeg, start: Int, inser
             clearActiveMarks = true,
         ),
     )
+}
+
+/** 列表 run 续行延伸（行属性版「续行吞入」）：紧跟列表 run 的 ≥2 空格缩进行并入该 run
+ *  （凹槽按 run 首行画一次）。行属性真相下这是显式修补——旧模型靠 deriveLineRuns 重解。 */
+internal fun extendListContinuations(spans: QuickNoteSpans) {
+    if (spans.listRuns.isEmpty()) return
+    val runs = spans.listRuns.sortedBy { it.start }.toMutableList()
+    val out = mutableListOf<SpanListRun>()
+    var runIdx = 0
+    var current: SpanListRun? = null
+    for (l in lineRanges(spans.plain)) {
+        val line = spans.plain.substring(l.start, l.end)
+        val startsRun = runIdx < runs.size && runs[runIdx].start == l.start
+        if (startsRun) {
+            current = runs[runIdx]
+            out.add(current)
+            runIdx++
+            continue
+        }
+        if (line.startsWith("  ") && line.isNotBlank() && current != null) {
+            current = SpanListRun(current.start, l.end, current.kind, current.done)
+            out[out.size - 1] = current
+        } else {
+            current = null
+        }
+    }
+    spans.listRuns = out
 }

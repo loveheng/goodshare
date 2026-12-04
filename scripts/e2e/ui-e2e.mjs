@@ -183,6 +183,36 @@ async function runStep(step, ctx) {
       const actual = parsed?.result?.imeVisible ?? parsed?.imeVisible;
       return { r, fail: actual === !!args.value ? null : `imeVisible 期望 ${args.value}，实际 ${actual}` };
     }
+    case "layoutAudit": {
+      // 0.5.6 layout_audit 布局几何事实探针（probe，无副作用）：SDK 只出六类事实，
+      // 阈值断言由本 Runner 承担——各类可选 max* 参数（缺省不判，只透出 counts 作证据）。
+      // 越界豁免：inScrollableAncestor=true 的记录不计入 outOfScreen 判定（滚动容器滚出视口是常态）。
+      const req = {};
+      if (args.minTouchTargetDp != null) req.minTouchTargetDp = Number(args.minTouchTargetDp);
+      if (args.maxFindings != null) req.maxFindings = Number(args.maxFindings);
+      const r = await bridge(["action", "layout_audit", JSON.stringify(req)]);
+      const res = lastJson(r.out || "")?.result || null;
+      if (!r.ok || !res?.ok) return { r, fail: `layoutAudit 动作失败: ${res?.error || r.out.slice(0, 200)}` };
+      const counts = res.counts || {};
+      const thresholds = {
+        overlaps: args.maxOverlaps, outOfScreen: args.maxOutOfScreen,
+        smallTouchTargets: args.maxSmallTouchTargets, containments: args.maxContainments,
+        coveredText: args.maxCoveredText,
+      };
+      const failures = [];
+      for (const [cat, max] of Object.entries(thresholds)) {
+        if (max == null) continue;
+        let items = res[cat] || [];
+        if (cat === "outOfScreen") items = items.filter((f) => !f.inScrollableAncestor);
+        if (items.length > Number(max)) failures.push(`${cat}=${items.length}>${max}`);
+      }
+      if (res.truncated) failures.push("truncated=true（maxFindings 截断，结果不完整）");
+      return {
+        r,
+        evidence: counts,
+        fail: failures.length ? `layoutAudit 阈值超限: ${failures.join("; ")}（counts=${JSON.stringify(counts)}）` : null,
+      };
+    }
     case "wait_log":
       return { r: await bridge(["wait_log", args.pattern, String(args.timeout ?? 60)], { timeout: (Number(args.timeout ?? 60) + 10) * 1000 }) };
     case "sleep_ms": {

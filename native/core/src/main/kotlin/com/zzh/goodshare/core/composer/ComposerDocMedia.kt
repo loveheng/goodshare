@@ -135,15 +135,11 @@ internal fun ComposerDoc.finalizeComposing(seg: NoteTextSeg, composingActive: Bo
     seg.spans.selExtent = end
 }
 
-/** 待办勾选切换（文本真相）：改写行内 `[ ]`/`[x]` 字面，不动坐标 run。 */
+/** 待办勾选切换（行属性版）：翻转行属性 run 的 done，文本零改动。 */
 fun ComposerDoc.toggleTodo(seg: NoteTextSeg, target: SpanListRun, composingActive: Boolean = false) {
     finalizeComposing(seg, composingActive) // #2 IME 守卫：点击勾选框前强制拼音落地
-    val r = toggleTodo(seg.spans.plain, target.start) ?: return
+    if (!toggleTodoAt(seg.spans, target.start)) return
     beginStructuralStep()
-    seg.spans.plain = r.text
-    seg.spans.selBase = r.caret
-    seg.spans.selExtent = r.caret
-    deriveLineRuns(seg.spans)
     recordOp(StructureOp(seg.id, "toggleTodo"))
     mergePending(EditOutcome(needsRebuild = true, clearActiveMarks = true))
 }
@@ -153,35 +149,86 @@ fun ComposerDoc.toggleTodo(seg: NoteTextSeg, target: SpanListRun, composingActiv
 fun ComposerDoc.setListLevel(seg: NoteTextSeg, level: Int, composingActive: Boolean = false) {
     finalizeComposing(seg, composingActive) // #2 IME 守卫：转盘档位切换前强制拼音落地
     val caret = seg.spans.selExtent
-    val r = setLineLevel(seg.spans.plain, caret, level) ?: return
+    val target = when (level) {
+        1 -> LineKindTarget.H1
+        2 -> LineKindTarget.H2
+        else -> LineKindTarget.PLAIN
+    }
+    if (lineAttrSatisfied(seg.spans, caret, target)) return
     beginStructuralStep()
-    seg.spans.plain = r.text
-    seg.spans.selBase = r.caret
-    seg.spans.selExtent = r.caret
-    deriveLineRuns(seg.spans)
+    setLineKindAt(seg.spans, caret, target)
     recordOp(StructureOp(seg.id, "setListLevel", level.toString()))
     mergePending(
-        EditOutcome(focusSegId = seg.id, focusCaret = r.caret, needsRebuild = true, clearActiveMarks = true),
+        EditOutcome(focusSegId = seg.id, focusCaret = caret, needsRebuild = true, clearActiveMarks = true),
     )
 }
 
 /** 段类型直设（引导层·语义侧轨/浮层选块）：把光标行整行直设为 [kind] 语义
  *  （plain/H1/H2/bullet/quote/todo）。有序是列表自动派生变体，不由面板直设（有序走
- *  回车续号）；待办建行走本方法写 `- [ ] `，翻勾选仍走 [toggleTodo]。复用 parseLine
- *  markerEnd 原子替换行首标记区，单步撤销 + op-log 记账；IME 组合态经 finalizeComposing 守卫。 */
+ *  回车续号）。行属性真相：本操作只增删行属性 run（plain 零标记，文本零改动）；
+ *  单步撤销 + op-log 记账；IME 组合态经 finalizeComposing 守卫。 */
 fun ComposerDoc.setLineKind(seg: NoteTextSeg, kind: LineKindTarget, composingActive: Boolean = false) {
     finalizeComposing(seg, composingActive)
     val caret = seg.spans.selExtent
-    val r = setLineKindAction(seg.spans.plain, caret, kind) ?: return // 已是目标（不记撤销步）
+    if (lineAttrSatisfied(seg.spans, caret, kind)) return // 已是目标（不记撤销步）
     beginStructuralStep()
-    seg.spans.plain = r.text
-    seg.spans.selBase = r.caret
-    seg.spans.selExtent = r.caret
-    deriveLineRuns(seg.spans)
+    setLineKindAt(seg.spans, caret, kind)
     recordOp(StructureOp(seg.id, "setLineKind", kind.name))
+    // 方案 A（列表切正文不靠边）：多行段里把该行切回正文后，凹槽仍整段启用——plain 行
+    // 被缩进「好像前面有符号」。拆段：按 caret 行界把本段拆成 [前列表行] [正文行] [后列表行]，
+    // 正文行独立成段（无列表 run → 无凹槽自然靠左）；焦点落正文行原 caret。
+    val focusTarget: Pair<String, Int>?
+    if (kind == LineKindTarget.PLAIN && ntLines(seg.spans.plain) > 1) {
+        focusTarget = splitSegmentAroundCaretLine(seg, caret)
+    } else {
+        focusTarget = null
+    }
+    val (focusId, focusCaret) = focusTarget ?: (seg.id to caret)
     mergePending(
-        EditOutcome(focusSegId = seg.id, focusCaret = r.caret, needsRebuild = true, clearActiveMarks = true),
+        EditOutcome(focusSegId = focusId, focusCaret = focusCaret, needsRebuild = true, clearActiveMarks = true),
     )
+}
+
+private fun ntLines(text: String): Int = text.split("\n").size
+
+/** 按当前 caret 行界拆段（setLineKind→PLAIN 专用）：caret 行独立成段，前后行各自成段。
+ *  三段 run 视图全部重派生。返回焦点目标 (段id, caret) = 拆后 caret 行所在段及其内偏移。 */
+internal fun ComposerDoc.splitSegmentAroundCaretLine(seg: NoteTextSeg, caret: Int): Pair<String, Int> {
+    val plain = seg.spans.plain
+    val li = plain.substring(0, caret.coerceIn(0, plain.length)).count { it == '\n' }
+    if (li <= 0 && caret >= plain.length) return seg.id to caret // 单行段无拆分面
+    val lines = plain.split("\n")
+    var lineStart = 0
+    for (i in 0 until li) lineStart += lines[i].length + 1
+    val caretLineEnd = lineStart + lines[li].length
+    val idx = segs.indexOf(seg)
+    // 右拆：\n 本体不进任何段（materializeNewlines 同款两步）——left=[0,caretLineEnd)
+    // 不含尾 \n；right 丢弃行首 \n 本体
+    if (caretLineEnd < plain.length) {
+        val (left, rest) = splitQuickNoteSpansAt(seg.spans, caretLineEnd)
+        seg.spans = left
+        val (_, right) = splitQuickNoteSpansAt(rest, 1) // 丢弃 \n 本体
+        val afterSeg = NoteTextSeg().also { it.spans = right }
+        segs.add(idx + 1, afterSeg)
+    }
+    // 左拆：\n 本体不进任何段——before=[0,lineStart-1) 不含尾 \n；caret 行丢弃行首 \n
+    return if (li > 0) {
+        val (before, rest0) = splitQuickNoteSpansAt(seg.spans, lineStart - 1)
+        seg.spans = before
+        val (_, caretPart) = splitQuickNoteSpansAt(rest0, 1) // 丢弃 \n 本体
+        val caretSeg = NoteTextSeg().also {
+            it.spans = caretPart
+            it.spans.selBase = (caret - lineStart).coerceIn(0, caretPart.plain.length)
+            it.spans.selExtent = it.spans.selBase
+        }
+        segs.add(idx + 1, caretSeg)
+        recordOp(StructureOp(seg.id, "splitAroundCaretLine"))
+        caretSeg.id to (caret - lineStart).coerceIn(0, caretPart.plain.length)
+    } else {
+        // caret 行本就在段首：原段=caret 行，无需左拆（右拆已做）
+        recordOp(StructureOp(seg.id, "splitAroundCaretLine"))
+        seg.id to caret
+    }
 }
 
 /** 选区套格式（高困惑 #2 修复）：在选中区间上切换 [mark]。选区塌缩则无操作（调用方应

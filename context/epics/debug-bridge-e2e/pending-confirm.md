@@ -1,0 +1,9 @@
+# debug-bridge-e2e · 待裁决点
+
+- [x] [2026-11-25] P1 撤销钮混合会话无效果 → 已修：根因=undo 段序列重建后 LazyColumn 无重组触发点；reflect needsRebuild 递增 rebuildTick + key(tick) 强制 LazyColumn 重建（锚点=devlog 2026-11-25 P1 修复条）
+- [x] [2026-11-25] P2 列表回车自动续行+空项双回车退列约定 → 用户拍板保持现状（锚点=devlog 2026-11-25 根因定位条）
+- [x] [2026-11-25] P3 单排横滚视口外瓦片点按静默失败 → 用户拍板加右缘渐隐+常显角标；落地=EditorPanel 16dp 渐变 + FocusBadge 已有行档常显（锚点=devlog 2026-11-25 P1 修复条）
+- [2026-11-26] P4 绘制层专项：部分行「语义有文字但不绘制」（像素亮=0，引擎/镜像/组合日志均正确）→ 需 Compose BasicTextField+VisualTransformation 绘制层专项调试；待用户提供黑色态截图+操作序列（锚点=devlog 2026-11-26 核实条）
+- [2026-11-26] 编辑态重构路线：A（TextFieldState）撞 1.7.6 硬约束——state 重载无 visualTransformation 参数，行内样式（B/I/高亮/标题字号）无法在编辑态渲染；OutputTransformation 只能改文本不能加样式。三选一：A1 全迁+样式降级纯文本 / A2 保留 value 重载+样式保全，paint 滞后转 problem-triage 专项 / A3 state API+OutputTransformation 空格占位近似隐藏（宽度漂移）。默认建议 A2（不牺牲功能契约，bug 收敛成专项）。状态：待裁决
+- [2026-11-26] [problem-triage 专项] 编辑器列表行 paint 滞后（排错交接单）｜已排除：① transformation remember 缓存（renderTick 键强制重算无效，复验证据=seg-field 日志重组已带新文本）② IME 提交帧宿主整值/元数据回写（守卫收紧无效，复验签名不变）③ 语义树/引擎态（始终正确，仅绘制层滞留，滚动重绘恢复）｜待验证假设：① CoreTextField 内部缓冲与 value 属性在「IME commitText + VisualTransformation」组合下去重跳过重绘 ② buildSpanAnnotatedString 读到与 src 不一致的 seg.spans 坐标致整行透明隐藏（透明占位=看起来空行）③ 桥 type_text 的 IME 通道与真实手打路径行为差异｜需要用户：无（真机+调试桥已就绪，可随时复跑复现序列）；建议下一轮做最小 repro 工程隔离 ②③ ｜复现序列：调试桥 tap 列表行 → type_text → 截图（引擎有字/屏上无字，滚动恢复）
+- [2026-11-26] [专项进展-探针判读] paint 滞后假设②出局：paint-probe 双探针实证 VisualTransformation.filter 已用新 src 正确重跑（src=[1. 乙行改后改后复TZ]、hidden=[(0,3)] 仅标记区）、onTextLayout 排版层文本==value 文本——filter/layout 两相位端到端正确，故障锁定绘制相位（帧不刷新）。已尝试第 3 修：drawWithContent 订阅 renderTick 强制段层重绘（差分 band_diff=0，未过）。三修触发收敛阈值，黑盒补丁面收口。剩余方向：①最小 repro 工程（脱离本仓，Compose 版本/主题因子隔离）②复检 buildSpanAnnotatedString 输出 AnnotatedString 的实际逐段样式（透明 style 是否覆盖正文——probe 只对拍了 hidden 区间未对拍输出串）③怀疑点是 drawWithContent 未生效=层缓存（graphicsLayer）阻断父层重绘，可试 Modifier.graphicsLayer{} 重建层身份。状态：已解决（2026-11-26 根因=边界集缺隐藏区间端点，修复 EditorSpanStyle.kt，真机复验通过）

@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,8 +37,15 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zzh.goodshare.core.composer.NoteMediaKind
 import com.zzh.goodshare.core.composer.NoteMediaSeg
@@ -67,7 +77,6 @@ fun NoteComposerEditor(
 ) {
     val context = LocalContext.current
     val listState = rememberLazyListState()
-    state.listScrollTo = { idx -> listState.requestScrollToItem(idx) }
     var showMdImport by remember { mutableStateOf(false) }
     var showRecord by remember { mutableStateOf(false) }
     var showVideoSource by remember { mutableStateOf(false) }
@@ -100,8 +109,19 @@ fun NoteComposerEditor(
         onLongVideo = { abs -> longVideoConfirm = abs },
     )
 
+    // adjustNothing 覆盖式（2026-11-26 拍板）：窗口不随键盘收缩，工具行/面板自贴键盘上沿
+    // （随键盘出收）。inset 从 ime 中扣除「盒底与窗口底的偏移」——盒底悬于宿主底栏带上沿时
+    // 只有重叠区需要让位（rootView 在 adjustNothing 下恒高，该差值稳定）。
+    val view = LocalView.current
+    val density = LocalDensity.current
+    var boxBottomInWindow by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val imeBottomPx = (WindowInsets.ime.getBottom(density) -
+        (view.rootView.height - boxBottomInWindow).coerceAtLeast(0)).coerceAtLeast(0)
+    val imeOverlapDp = with(density) { imeBottomPx.toDp() }
+
     Box(
         modifier
+            .onGloballyPositioned { boxBottomInWindow = it.boundsInWindow().bottom.roundToInt() }
             // 硬件键盘撤销/重做（Ctrl/Cmd+Z、Ctrl+Y / Ctrl+Shift+Z）——比应用级默认
             // 映射更近，优先命中本编辑器栈
             .onPreviewKeyEvent { e ->
@@ -120,9 +140,11 @@ fun NoteComposerEditor(
                 }
             }
             // ① 点空白聚焦文末（输入阻碍审计 P3）：未命中文本/媒体的点按落到此处；
-            // TextField/媒体卡的点按在手势竞用中胜出，不受影响
+            // TextField/媒体卡的点按在手势竞用中胜出，不受影响。
+            // 点外即收（2026-11-27 拍板）：点空白同时收格式面板——浮层心智闭环
             .pointerInput(Unit) {
                 detectTapGestures {
+                    state.closeFormatPanel()
                     (state.doc.segs.lastOrNull() as? NoteTextSeg)?.let {
                         state.focusSeg(it.id, it.spans.plain.length)
                     }
@@ -136,12 +158,50 @@ fun NoteComposerEditor(
         LaunchedEffect(dragged.value) {
             if (dragged.value) state.closeFormatPanel()
         }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize().padding(bottom = TOOL_LAYER_DP.dp),
-            contentPadding = PaddingValues(top = Insets.xs.dp),
+        // 覆盖式滚动兜底：键盘弹出瞬间把焦点段带进可视区（窗口不 resize，遮挡区由内容
+        // 底部预留消化；仅 0→正 跳变触发一次，不与用户滚动打架）
+        var lastImeBottom by remember { mutableIntStateOf(0) }
+        LaunchedEffect(imeBottomPx) {
+            if (imeBottomPx > 0 && lastImeBottom == 0) {
+                state.doc.activeSegId?.let { id ->
+                    state.doc.segs.indexOfFirst { it is NoteTextSeg && it.id == id }
+                        .takeIf { it >= 0 }
+                        ?.let(listState::requestScrollToItem)
+                }
+            }
+            lastImeBottom = imeBottomPx
+        }
+        // IME 控制面：focusSeg 焦点回传后显式拉起软键盘（字段已聚焦时 requestFocus
+        // 是 no-op，值替换打断 IME 连接后须显式 show——换行收起修复 2026-11-28）
+        val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        state.showKeyboard = { keyboardController?.show() }
+        // P1 撤销重建反射：撤销/装载 needsRebuild 重建段序列（doc.segs 非观测态，段 id 全换）
+        // ——key(tick) 强制 LazyColumn 整体重建取新段序列；代价=撤销时列表滚动位重置（可接受）。
+        // pendingFocus 消费（换行拆段/撤销后新建段焦点补拉）：FocusRequester 随组合注册，
+        // reflect 同步期落空——组合完成后再补拉，否则全段失焦 IME 收起（真机 2026-11-28 实证）。
+        LaunchedEffect(state.pendingFocus) {
+            state.pendingFocus?.let { (segId, caret, scroll) ->
+                state.focusSeg(segId, caret, scroll)
+            }
+            state.pendingFocus = null
+        }
+        // 段序列经 segsView 可观测快照增量 diff（LazyColumn 按 key 复用项组合）——
+        // 不再用 key(rebuildTick) 整树销毁重建：结构变更（撤销/拆段）不再整树抖动闪烁
+        run {
+            // 尾段中部可达：底部留白 ≈45% 视口高——内容滚到尾部后仍可继续上拖，
+            // 光标行能停在屏幕中部编辑（短于视口时不滚动，零视觉变化）。
+            var listHeightPx by remember { mutableIntStateOf(0) }
+            val tailPad = with(density) { (listHeightPx * 0.45f).toDp() }
+            LazyColumn(
+                state = listState,
+                // 覆盖式：内容区不收缩，底部预留 工具层+键盘重叠量——光标行经滚动兜底带出遮挡区
+                modifier = Modifier.fillMaxSize()
+                    .testTag("composer_list")
+                    .onSizeChanged { listHeightPx = it.height }
+                    .padding(bottom = TOOL_LAYER_DP.dp + imeOverlapDp),
+                contentPadding = PaddingValues(top = Insets.xs.dp, bottom = tailPad),
         ) {
-            items(state.doc.segs.toList(), key = { seg ->
+            items(state.segsView, key = { seg ->
                 (seg as? NoteTextSeg)?.id ?: "m_${System.identityHashCode(seg)}"
             }) { seg ->
                 when (seg) {
@@ -167,11 +227,18 @@ fun NoteComposerEditor(
                 }
             }
         }
-        // 工具层：独立覆盖底部，内容怎么滚都不消失（键盘弹起贴键盘上沿=宿主 imePadding 面）
+        }
+        // 工具层：独立覆盖底部，内容怎么滚都不消失（贴键盘上沿随键盘出收）
+        // 工具层：独立覆盖底部，内容怎么滚都不消失（贴键盘上沿随键盘出收）。
+        // inset padding 必须在 height 之前——height 先钳 48dp 再扣键盘 inset 会把内容区
+        // 钳到 0（图标不绘制但 48dp 空壳仍在=「占空间不显示」，2026-11-26 真机像素实证）
         EditorActionRow(
             state = state,
             showTags = showTags,
-            modifier = Modifier.fillMaxWidth().height(TOOL_LAYER_DP.dp).align(Alignment.BottomCenter),
+            modifier = Modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets(bottom = imeBottomPx))
+                .height(TOOL_LAYER_DP.dp)
+                .align(Alignment.BottomCenter),
             onPhoto = { pipeline.launchCamera(cameraImageUri(context)) },
             onAlbum = { pipeline.launchAlbum() },
             onRecord = { showRecord = true },
@@ -179,7 +246,15 @@ fun NoteComposerEditor(
             onMdImport = { showMdImport = true },
             onTags = onTags,
         )
-        if (state.panelOpen) BlockFormatPanel(state, Modifier.align(Alignment.BottomCenter))
+        if (state.panelOpen) {
+            BlockFormatPanel(
+                state,
+                Modifier
+                    // 方案 A（2026-11-27 拍板）：面板贴工具行上沿（底部预留 工具层+键盘重叠量）
+                    .padding(bottom = TOOL_LAYER_DP.dp + imeOverlapDp)
+                    .align(Alignment.BottomCenter),
+            )
+        }
         // 调试仪器（format-panel）：IME 可见性时间线，与 closeFormatPanel 调用栈对齐
         val imeVisibleDebug = WindowInsets.isImeVisible
         LaunchedEffect(imeVisibleDebug) {

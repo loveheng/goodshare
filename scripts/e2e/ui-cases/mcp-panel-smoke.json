@@ -1,0 +1,108 @@
+{
+  "name": "mcp-panel-smoke",
+  "desc": "MCP 页面内操作：指南默认展开 → 收起 → 再展开 → 复制 adb 命令 Toast（不翻转服务开关、不触碰令牌）（折叠后 800ms 沉降，避开 AnimatedVisibility 退出动画残影）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "mcp"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "启用 MCP 服务"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "1. USB 方式（唯一接入途径，仅内部调试用）"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "label": "收起"
+        }
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 800
+      }
+    },
+    {
+      "op": "uiNotContains",
+      "args": {
+        "anchor": {
+          "text": "1. USB 方式（唯一接入途径，仅内部调试用）"
+        }
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "label": "展开"
+        }
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "1. USB 方式（唯一接入途径，仅内部调试用）"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "label": "复制 adb 命令"
+        }
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "adb 命令 已复制"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

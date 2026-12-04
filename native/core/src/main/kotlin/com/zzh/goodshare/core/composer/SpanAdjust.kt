@@ -83,8 +83,7 @@ fun adjustQuickNoteListRuns(
     runs: List<SpanListRun>,
     oldText: String,
     newText: String,
-): List<SpanListRun> {
-    if (runs.isEmpty()) return emptyList()
+): List<SpanListRun> {    if (runs.isEmpty()) return emptyList()
     val (start, oldEnd) = spanChangeRange(oldText, newText)
     val insertLen = newText.length - oldText.length + (oldEnd - start)
     val winEnd = start + insertLen
@@ -123,6 +122,30 @@ fun adjustQuickNoteListRuns(
         val li2 = newLines.indexOfFirst { anchor >= it.start && anchor <= it.end }
         if (li2 < 0) continue
         out.add(SpanListRun(newLines[li2].start, newLines[li2].end, r.kind, r.done))
+    }
+    return out
+}
+
+/** 围栏区域随动（行属性真相版）：变更窗在区域前/后 → 位移；变更落在区域内 → 区域延展
+ *  （围栏内打字/删除，区域端点随文本伸缩）。 */
+fun adjustQuickNoteCodeRuns(
+    runs: List<SpanCodeRun>,
+    oldText: String,
+    newText: String,
+): List<SpanCodeRun> {
+    if (runs.isEmpty()) return emptyList()
+    val (start, oldEnd) = spanChangeRange(oldText, newText)
+    val delta = newText.length - oldText.length
+    val out = mutableListOf<SpanCodeRun>()
+    for (r in runs) {
+        val s: Int
+        val e: Int
+        when {
+            r.end <= start -> { s = r.start; e = r.end }
+            r.start >= oldEnd -> { s = r.start + delta; e = r.end + delta }
+            else -> { s = minOf(r.start, start); e = maxOf(r.end, oldEnd) + delta }
+        }
+        out.add(SpanCodeRun(s, e))
     }
     return out
 }

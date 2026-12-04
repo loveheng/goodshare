@@ -1,0 +1,74 @@
+{
+  "name": "add-sheet-smoke",
+  "desc": "添加菜单 BottomSheet：＋ 开 sheet → 三入口锚点 → back 经 OnBackPressedDispatcher 关闭 sheet（0.5.4 新能力，替代硬编码坐标点遮罩）（label 锚点改指针点击：0.5.4 语义 click 消费未触发，tap_text 走物理坐标）（BottomSheet 为独立 window，改 systemContains/systemNotContains 经 uiautomator 断言）（add_sheet_S1 基线已采集，补 pixelCompare 断言）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "testTag": "topbar-add"
+        }
+      }
+    },
+    {
+      "op": "systemContains",
+      "args": {
+        "text": "拍照"
+      }
+    },
+    {
+      "op": "systemContains",
+      "args": {
+        "text": "扫描文档"
+      }
+    },
+    {
+      "op": "systemContains",
+      "args": {
+        "text": "导入资源"
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "add_sheet_S1.png"
+      }
+    },
+    {
+      "op": "pixelCompare",
+      "args": {
+        "baseline": "add_sheet_S1"
+      }
+    },
+    {
+      "op": "systemTap",
+      "args": {
+        "x": 600,
+        "y": 500
+      }
+    },
+    {
+      "op": "systemNotContains",
+      "args": {
+        "text": "拍照"
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

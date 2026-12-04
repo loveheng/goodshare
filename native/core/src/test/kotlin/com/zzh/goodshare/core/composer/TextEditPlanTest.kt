@@ -8,14 +8,8 @@ import org.junit.jupiter.api.Test
 /** planTextEdit 判据矩阵 + 删除门禁（quick_note_text_actions_test 镜像后半）。 */
 class TextEditPlanTest {
 
-    private fun isListLineAt(old: String): (Int) -> Boolean = { at ->
-        val s = seedTextTruth(old)
-        val line = quickNoteLineRangeAt(s, at)
-        line != null && quickNoteListRunAt(s, line.first) != null
-    }
-
-    private fun kindOf(old: String, neu: String, composing: Boolean = false): TextEditKind =
-        planTextEdit(old, neu, composing, isListLineAt(old)).kind
+    private fun kindOf(old: String, neu: String, isList: Boolean = false, composing: Boolean = false): TextEditKind =
+        planTextEdit(old, neu, composing) { isList }.kind
 
     @Test
     fun `普通输入与删除走inline`() {
@@ -33,7 +27,7 @@ class TextEditPlanTest {
 
     @Test
     fun `列表行回车走listEnter`() {
-        assertEquals(TextEditKind.LIST_ENTER, kindOf("- 甲", "- 甲\n"), "列表行回车→就地起新项")
+        assertEquals(TextEditKind.LIST_ENTER, kindOf("甲", "甲\n", isList = true), "列表行回车→就地起新项")
     }
 
     @Test
@@ -43,9 +37,8 @@ class TextEditPlanTest {
 
     @Test
     fun `有序待办行同样走列表回车`() {
-        for (md in listOf("1. 甲", "- [ ] 甲", "- [x] 甲")) {
-            assertEquals(TextEditKind.LIST_ENTER, kindOf(md, "$md\n"), md)
-        }
+        // 有序/待办行同属列表属性（行属性真相：kind 仅由 runs 决定）
+        assertEquals(TextEditKind.LIST_ENTER, kindOf("甲", "甲\n", isList = true))
     }
 
     @Test

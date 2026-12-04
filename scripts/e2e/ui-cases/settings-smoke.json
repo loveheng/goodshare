@@ -2,14 +2,67 @@
   "name": "settings-smoke",
   "desc": "设置页冒烟：路由落点 + 真身语义锚（AI 模式/翻译）+ settings_S1 基线对拍（T4.6 挂真身后）",
   "steps": [
-    { "op": "navigate", "args": { "page": "home" } },
-    { "op": "sleep_ms", "args": { "ms": 1000 } },
-    { "op": "navigate", "args": { "page": "settings" } },
-    { "op": "sleep_ms", "args": { "ms": 1500 } },
-    { "op": "routeEquals", "args": { "route": "settings" } },
-    { "op": "uiContains", "args": { "anchor": { "text": "AI 模式" } } },
-    { "op": "uiContains", "args": { "anchor": { "text": "端侧翻译" } } },
-    { "op": "screenshot", "args": { "out": "settings_S1.png" } },
-    { "op": "pixelCompare", "args": { "baseline": "settings_S1" } }
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1000
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "settings"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1500
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "settings"
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "AI 模式"
+        }
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "端侧翻译"
+        }
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "settings_S1.png"
+      }
+    },
+    {
+      "op": "pixelCompare",
+      "args": {
+        "baseline": "settings_S1"
+      }
+    }
   ]
 }

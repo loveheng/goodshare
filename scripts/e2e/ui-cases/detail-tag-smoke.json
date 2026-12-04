@@ -1,0 +1,77 @@
+{
+  "name": "detail-tag-smoke",
+  "desc": "详情页内操作：卡片进详情 → ⋯ 编辑标签打开 TagEditorSheet → 取消关闭（只读，不改数据）（label 锚点改指针点击：0.5.4 语义 click 消费未触发，tap_text 走物理坐标）（TagEditorSheet 独立 window，改系统 UI 通道断言）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "tap_text",
+      "args": {
+        "text": "T5.2 升级链种子丙"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "即时摘要"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "testTag": "detail-edit-tags"
+        }
+      }
+    },
+    {
+      "op": "systemContains",
+      "args": {
+        "text": "输入标签"
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "text": "取消"
+        }
+      }
+    },
+    {
+      "op": "systemTap",
+      "args": {
+        "x": 600,
+        "y": 500
+      }
+    },
+    {
+      "op": "systemNotContains",
+      "args": {
+        "text": "输入标签"
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

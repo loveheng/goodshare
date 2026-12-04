@@ -31,26 +31,40 @@ fun splitQuickNoteSpansAt(s: QuickNoteSpans, offsetRaw: Int): Pair<QuickNoteSpan
     val leftLevels = mutableListOf<SpanLevelRun>()
     val rightLevels = mutableListOf<SpanLevelRun>()
     for (r in s.levelRuns) {
-        if (offset >= r.start && offset < r.end) {
-            // 拆行内：offset>行首 → 上侧留档；offset==行首 → 随原行下移
-            if (offset > r.start) leftLevels.add(SpanLevelRun(r.start, offset, r.level))
-        } else if (offset >= r.end) {
-            leftLevels.add(r)
-        } else {
-            rightLevels.add(SpanLevelRun(r.start - offset, r.end - offset, r.level))
+        when {
+            // 行属性真相：run 行首恰在拆点 → run 整体随原行下移（不得丢失）
+            r.end <= offset -> leftLevels.add(r)
+            r.start >= offset -> rightLevels.add(SpanLevelRun(r.start - offset, r.end - offset, r.level))
+            else -> {
+                // run 横跨拆点：left=[r.start, offset)，right=[offset, r.end)
+                if (r.start < offset) leftLevels.add(SpanLevelRun(r.start, offset, r.level))
+                if (r.end > offset) rightLevels.add(SpanLevelRun(0, r.end - offset, r.level))
+            }
         }
     }
     val leftLists = mutableListOf<SpanListRun>()
     val rightLists = mutableListOf<SpanListRun>()
     for (r in s.listRuns) {
-        if (offset >= r.start && offset < r.end) {
-            if (offset > r.start) {
-                leftLists.add(SpanListRun(r.start, offset, r.kind, r.done))
+        when {
+            r.end <= offset -> leftLists.add(r)
+            r.start >= offset -> rightLists.add(SpanListRun(r.start - offset, r.end - offset, r.kind, r.done))
+            else -> {
+                // 行属性 run 横跨拆点：left=[r.start, offset)，right=[offset, r.end)
+                if (r.start < offset) leftLists.add(SpanListRun(r.start, offset, r.kind, r.done))
+                if (r.end > offset) rightLists.add(SpanListRun(0, r.end - offset, r.kind, r.done))
             }
-        } else if (offset >= r.end) {
-            leftLists.add(r)
-        } else {
-            rightLists.add(SpanListRun(r.start - offset, r.end - offset, r.kind, r.done))
+        }
+    }
+    val leftCodes = mutableListOf<SpanCodeRun>()
+    val rightCodes = mutableListOf<SpanCodeRun>()
+    for (r in s.codeRuns) {
+        when {
+            r.end <= offset -> leftCodes.add(r)
+            r.start >= offset -> rightCodes.add(SpanCodeRun(r.start - offset, r.end - offset))
+            else -> {
+                if (r.start < offset) leftCodes.add(SpanCodeRun(r.start, offset))
+                if (r.end > offset) rightCodes.add(SpanCodeRun(0, r.end - offset))
+            }
         }
     }
     val left = QuickNoteSpans(
@@ -60,6 +74,7 @@ fun splitQuickNoteSpansAt(s: QuickNoteSpans, offsetRaw: Int): Pair<QuickNoteSpan
         }.toMutableList(),
         levelRuns = leftLevels,
         listRuns = leftLists,
+        codeRuns = leftCodes,
     )
     val right = QuickNoteSpans(
         plain = s.plain.substring(offset),
@@ -68,6 +83,7 @@ fun splitQuickNoteSpansAt(s: QuickNoteSpans, offsetRaw: Int): Pair<QuickNoteSpan
         }.toMutableList(),
         levelRuns = rightLevels,
         listRuns = rightLists,
+        codeRuns = rightCodes,
     )
     return left to right
 }

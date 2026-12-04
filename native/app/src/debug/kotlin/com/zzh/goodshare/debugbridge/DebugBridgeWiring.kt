@@ -45,6 +45,8 @@ object DebugBridgeWiring {
     private const val TAG = "debug-bridge"
     private var started: DebugBridge? = null
     private var navRef: NavController? = null
+    /** 当前 Activity 引用：install 幂等但 Activity 可重建，provider 必须动态取最新实例。 */
+    private var activityRef: Activity? = null
 
     /** 运行态版本号：路由跳转即递增（stateRevisionProvider 落定校验与 AI 缓存失效判据）。 */
     private val stateRevision = AtomicLong(0)
@@ -52,38 +54,36 @@ object DebugBridgeWiring {
     /** 幂等装配：Activity 重建仅刷新 nav 引用；桥进程级单例（库 running guard 兜底）。 */
     fun install(activity: Activity, nav: NavController) {
         navRef = nav
+        activityRef = activity
         if (started != null) return
-        // back 拦截：库的 back 走 findActivity(rootView.context)（真机实证取不到 Activity），
-        // 宿主侧直接委派 NavController 弹栈（须主线程，latch 同步等待）。
-        val backHandler: (Map<String, Any?>) -> Map<String, Any?> = {
-            val nav = navRef
-            val latch = CountDownLatch(1)
-            var popped = false
-            val t0 = System.currentTimeMillis()
-            Handler(Looper.getMainLooper()).post {
-                try {
-                    popped = nav?.popBackStack() ?: false
-                } finally {
-                    latch.countDown()
-                    Log.i(TAG, "backExec popped=$popped wait=${System.currentTimeMillis() - t0}ms")
-                }
-            }
-            latch.await(3, TimeUnit.SECONDS)
-            stateRevision.incrementAndGet()
-            Log.i(TAG, "backReq done popped=$popped wall=${System.currentTimeMillis() - t0}ms")
-            mapOf("ok" to true, "action" to "back", "popped" to popped)
-        }
+        // 0.5.4：back 走宿主 OnBackPressedDispatcher，Compose BackHandler / ModalBottomSheet
+        // 优先消费，无 enabled callback 时 SDK 回退 ComponentActivity；无需宿主手写弹栈拦截。
         val actions = DebugActions(
             rootProvider = { activity.window?.decorView?.rootView },
             // 动作面与观测面喂同一棵 Compose 投影树（漏传 = tap_node/long_press 等锚点动作 node_not_found）
             nodeProvider = { ComposeSemanticsCollector.collect(activity.window?.decorView?.rootView) },
             actionDriver = com.appdebugbridge.ui.ActionDriver.COMPOSE_SEMANTICS,
+            // 动态取当前 Activity：闭包捕获 install 时的 activity 会在重建后失效，
+            // 导致 dispatcher.hasEnabledCallbacks()=false 且 findActivity 反查失败 → navigator_unavailable。
+            backDispatcherProvider = { (activityRef as? androidx.activity.ComponentActivity)?.onBackPressedDispatcher },
             routeRegistry = DebugRouteRegistry(
                 mapOf(
                     Routes.HOME to { navRef?.navigate(Routes.HOME) { launchSingleTop = true }; stateRevision.incrementAndGet() },
                     Routes.SETTINGS to { navRef?.navigate(Routes.SETTINGS) { launchSingleTop = true }; stateRevision.incrementAndGet() },
                     Routes.MCP to { navRef?.navigate(Routes.MCP) { launchSingleTop = true }; stateRevision.incrementAndGet() },
                     Routes.SEARCH to { navRef?.navigate(Routes.SEARCH) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                    Routes.UPDATE to { navRef?.navigate(Routes.UPDATE) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                    Routes.TASK_QUEUE to { navRef?.navigate(Routes.TASK_QUEUE) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                    Routes.RECENT_DELETED to { navRef?.navigate(Routes.RECENT_DELETED) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                    Routes.ATTACH_MIGRATION to { navRef?.navigate(Routes.ATTACH_MIGRATION) { launchSingleTop = true }; stateRevision.incrementAndGet() },
+                ),
+                // 0.5.4 带参路由：itemId 由 navigate args 原样透传（去掉 page），同名时带参优先。
+                paramBuilders = mapOf(
+                    Routes.MACHINE to { args ->
+                        val itemId = args["itemId"]?.toString().orEmpty()
+                        navRef?.navigate(Routes.machine(itemId)) { launchSingleTop = true }
+                        stateRevision.incrementAndGet()
+                    },
                 ),
             ),
         )
@@ -101,9 +101,28 @@ object DebugBridgeWiring {
                     edge("to_settings", Routes.SETTINGS) { step("navigate", mapOf("page" to Routes.SETTINGS), requireConsumed = true) }
                     edge("to_search", Routes.SEARCH) { step("navigate", mapOf("page" to Routes.SEARCH), requireConsumed = true) }
                     edge("to_mcp", Routes.MCP) { step("navigate", mapOf("page" to Routes.MCP), requireConsumed = true) }
+                    edge("to_task_queue", Routes.TASK_QUEUE) { step("navigate", mapOf("page" to Routes.TASK_QUEUE), requireConsumed = true) }
                 }
                 node(Routes.SETTINGS, "设置") {
                     edge("settings_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                    edge("settings_to_update", Routes.UPDATE) { step("navigate", mapOf("page" to Routes.UPDATE), requireConsumed = true) }
+                    edge("settings_to_recent_deleted", Routes.RECENT_DELETED) { step("navigate", mapOf("page" to Routes.RECENT_DELETED), requireConsumed = true) }
+                    edge("settings_to_attach_migration", Routes.ATTACH_MIGRATION) { step("navigate", mapOf("page" to Routes.ATTACH_MIGRATION), requireConsumed = true) }
+                }
+                node(Routes.UPDATE, "更新") {
+                    edge("update_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                }
+                node(Routes.TASK_QUEUE, "AI 任务队列") {
+                    edge("task_queue_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                }
+                node(Routes.RECENT_DELETED, "最近删除") {
+                    edge("recent_deleted_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                }
+                node(Routes.ATTACH_MIGRATION, "附件迁移") {
+                    edge("attach_migration_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
+                }
+                node(Routes.MACHINE, "机器态") {
+                    edge("machine_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
                 }
                 node(Routes.SEARCH, "搜索") {
                     edge("search_back_home", Routes.HOME) { step("navigate", mapOf("page" to Routes.HOME), requireConsumed = true) }
@@ -117,7 +136,23 @@ object DebugBridgeWiring {
             screenshotProvider = { NativeContentFrame.capture(activity) ?: throw IllegalStateException("capture failed（logcat [DEGRADE] 有因）") },
             debugNodeProvider = { ComposeSemanticsCollector.collect(activity.window?.decorView?.rootView) },
             nodeSource = "compose",
-            actionHandler = { name, args -> if (name == "back") backHandler(args) else actions.execute(name, args) },
+            // back 兜底：SDK dispatcher 无 enabled callback（普通路由页无 BackHandler）时
+            // findActivity 反查真机常失败 → navigator_unavailable；宿主补 NavController 弹栈。
+            // 有 callback 时 SDK 已消费（via=dispatcher），不重复弹栈。
+            actionHandler = { name, args ->
+                val result = actions.execute(name, args)
+                if (name == "back" && result["error"] == "navigator_unavailable") {
+                    val latch = CountDownLatch(1)
+                    var popped = false
+                    Handler(Looper.getMainLooper()).post {
+                        try { popped = navRef?.popBackStack() ?: false } finally { latch.countDown() }
+                    }
+                    latch.await(3, TimeUnit.SECONDS)
+                    stateRevision.incrementAndGet()
+                    Log.i(TAG, "backFallback popped=$popped")
+                    mapOf("ok" to true, "action" to "back", "popped" to popped, "via" to "host_fallback")
+                } else result
+            },
             currentNodeProvider = { navRef?.currentBackStackEntry?.destination?.route },
             stateRevisionProvider = { stateRevision.get() },
             idlingProvider = { true },

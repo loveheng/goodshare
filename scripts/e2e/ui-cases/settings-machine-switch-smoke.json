@@ -1,0 +1,127 @@
+{
+  "name": "settings-machine-switch-smoke",
+  "desc": "设置开关 checked 硬断言：翻转机器码开关 → checked:true → 进详情页 → 返回 → 关回 → checked:false（机器态页由 secondary-pages paramBuilders 直落覆盖）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "settings"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "机器码（JSON 调试入口）"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "testTag": "settings_switch_机器码（JSON 调试入口）"
+        }
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 500
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "testTag": "settings_switch_机器码（JSON 调试入口）",
+          "checked": true
+        }
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    },
+    {
+      "op": "tap_text",
+      "args": {
+        "text": "T5.2 升级链种子丙"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "即时摘要"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "settings"
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "testTag": "settings_switch_机器码（JSON 调试入口）"
+        }
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 500
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "testTag": "settings_switch_机器码（JSON 调试入口）",
+          "checked": false
+        }
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

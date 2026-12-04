@@ -53,6 +53,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -543,7 +544,7 @@ private fun TagsCard(item: InboxItem, commands: DetailCommands) {
     SectionLegendCard(
         title = "标签",
         actions = {
-            IconButton(onClick = { showEditor = true }, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = { showEditor = true }, modifier = Modifier.size(28.dp).testTag("detail-edit-tags")) {
                 Icon(Icons.Outlined.Add, contentDescription = "编辑标签", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(

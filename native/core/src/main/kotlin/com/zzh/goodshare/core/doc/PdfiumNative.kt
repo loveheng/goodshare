@@ -43,6 +43,16 @@ object PdfiumNative {
         return out
     }
 
+    /** 原生库是否可达；供依赖真提取的测试在无 pdfium 环境下降级跳过，生产路径仍走 fail-closed。 */
+    fun isAvailable(): Boolean = try {
+        lib
+        true
+    } catch (_: IllegalStateException) {
+        false
+    } catch (_: UnsatisfiedLinkError) {
+        false
+    }
+
     private fun fn(name: String) = lib.getFunction(name)
 
     private fun strPtr(s: String): Pointer {

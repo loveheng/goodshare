@@ -2,13 +2,57 @@
   "name": "e4-baseline",
   "desc": "E4 像素对拍回归：home/mcp 两页帧 vs native/baseline 基线（底对齐交集 + §9 图形区判据）",
   "steps": [
-    { "op": "navigate", "args": { "page": "home" } },
-    { "op": "sleep_ms", "args": { "ms": 1500 } },
-    { "op": "screenshot", "args": { "out": "home_S1.png" } },
-    { "op": "pixelCompare", "args": { "baseline": "home_S1" } },
-    { "op": "navigate", "args": { "page": "mcp" } },
-    { "op": "sleep_ms", "args": { "ms": 1500 } },
-    { "op": "screenshot", "args": { "out": "mcp_S1.png" } },
-    { "op": "pixelCompare", "args": { "baseline": "mcp_S1" } }
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1500
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "home_S1.png"
+      }
+    },
+    {
+      "op": "pixelCompare",
+      "args": {
+        "baseline": "home_S1"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "mcp"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1500
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "mcp_S1.png"
+      }
+    },
+    {
+      "op": "pixelCompare",
+      "args": {
+        "baseline": "mcp_S1"
+      }
+    }
   ]
 }

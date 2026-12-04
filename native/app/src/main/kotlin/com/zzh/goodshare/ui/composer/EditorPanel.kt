@@ -6,6 +6,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,31 +41,48 @@ internal fun BlockFormatPanel(state: NoteComposerEditorState, modifier: Modifier
     val current = if (seg == null) {
         BlockKind.PLAIN
     } else {
-        lineKindOf(seg.spans.plain, seg.spans.selExtent.coerceIn(0, seg.spans.plain.length))
+        lineKindOf(seg.spans, seg.spans.selExtent.coerceIn(0, seg.spans.plain.length))
     }
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = Insets.sm.dp)
-            .padding(bottom = TOOL_LAYER_DP.dp + Insets.sm.dp),
+            .padding(horizontal = Insets.sm.dp),
+        // 注：旧锚点时代的 bottom=TOOL_LAYER 内让位已删——贴行偏移统一由调用侧
+        // 锚点 modifier 承担，双重让位会使卡片悬空脱离工具行（2026-11-27 真机实证）
         shape = RoundedCornerShape(Radii.md.dp),
         color = scheme.surfaceContainerHigh,
         shadowElevation = 6.dp,
     ) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(Insets.sm.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (k in listOf(BlockKind.PLAIN, BlockKind.H1, BlockKind.H2)) {
-                BlockTile(k, k == current, state)
+        Box {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(Insets.sm.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (k in listOf(BlockKind.PLAIN, BlockKind.H1, BlockKind.H2)) {
+                    BlockTile(k, k == current, state)
+                }
+                TileDivider(scheme)
+                for (m in listOf(InlineMark.BOLD, InlineMark.ITALIC)) {
+                    MarkTile(m, state.activeMarks.contains(m), state)
+                }
+                TileDivider(scheme)
+                for (k in listOf(BlockKind.BULLET, BlockKind.TODO, BlockKind.QUOTE)) {
+                    BlockTile(k, k == current, state)
+                }
             }
-            TileDivider(scheme)
-            for (m in listOf(InlineMark.BOLD, InlineMark.ITALIC)) {
-                MarkTile(m, state.activeMarks.contains(m), state)
-            }
-            TileDivider(scheme)
-            for (k in listOf(BlockKind.BULLET, BlockKind.TODO, BlockKind.QUOTE)) {
-                BlockTile(k, k == current, state)
+            // 右缘渐隐：单排横滚的可供性提示（视口外还有档位，可拖动查看）
+            Box(Modifier.matchParentSize()) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .width(16.dp)
+                        .align(Alignment.CenterEnd)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(scheme.surfaceContainerHigh.copy(alpha = 0f), scheme.surfaceContainerHigh),
+                            ),
+                        ),
+                )
             }
         }
     }
@@ -99,10 +118,10 @@ private fun BlockTile(kind: BlockKind, selected: Boolean, state: NoteComposerEdi
         shape = RoundedCornerShape(Radii.md.dp),
         color = if (selected) scheme.primaryContainer else scheme.surfaceContainerHighest,
         modifier = Modifier
-            .padding(end = Insets.xs.dp)
+            .padding(end = 2.dp)
             .clickable { state.applyBlockKind(kind) },
     ) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 6.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
                     .width(22.dp)
@@ -138,12 +157,12 @@ private fun MarkTile(mark: InlineMark, active: Boolean, state: NoteComposerEdito
         shape = RoundedCornerShape(Radii.md.dp),
         color = if (active) scheme.primaryContainer else scheme.surfaceContainerHighest,
         modifier = Modifier
-            .padding(end = Insets.xs.dp)
+            .padding(end = 2.dp)
             .clickable { state.toggleMark(mark) },
     ) {
         Text(
             letter,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
             style = typography.titleMedium.copy(
                 fontWeight = if (mark == InlineMark.BOLD) FontWeight.Bold else FontWeight.Normal,
                 fontStyle = if (mark == InlineMark.ITALIC) FontStyle.Italic else FontStyle.Normal,

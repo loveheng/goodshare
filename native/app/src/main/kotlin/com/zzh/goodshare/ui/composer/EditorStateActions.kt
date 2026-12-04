@@ -9,17 +9,28 @@ fun NoteComposerEditorState.requestFocusFirst() {
     doc.activeText?.let { focusSeg(it.id, it.spans.selExtent) }
 }
 
-/** 焦点反射（经 segId 定位，绝不持 FocusNode/Requester 引用越界）。 */
-fun NoteComposerEditorState.focusSeg(segId: String, caret: Int = -1) {
+/** 焦点反射（经 segId 定位，绝不持 FocusNode/Requester 引用越界）。scroll=false 时不触发
+ *  滚动对齐——空项出列拆出的尾段已在屏内，requestScrollToItem 会把它顶到视口首位，
+ *  整页内容被滚出屏幕（真机 2026-11-29 用户报障「退格后当前行变屏幕第一行」）。 */
+fun NoteComposerEditorState.focusSeg(segId: String, caret: Int = -1, scroll: Boolean = true) {
     val seg = doc.segs.firstOrNull { it is NoteTextSeg && it.id == segId } as? NoteTextSeg ?: return
+    doc.activeSegId = seg.id // 焦点真相源同步（activeText 依赖，末段回退≠焦点段时格式应用会打错段）
     if (caret >= 0) {
         seg.spans.selBase = caret
         seg.spans.selExtent = caret
         segValues[segId] = mirrorOf(seg)
     }
-    focusRequesters[segId]?.requestFocus()
-    val idx = doc.segs.indexOf(seg)
-    if (idx >= 0) listScrollTo?.invoke(idx)
+    val requester = focusRequesters[segId]
+    if (requester != null) {
+        requester.requestFocus()
+    } else {
+        // 新建段尚未组合（FocusRequester 未注册）：挂 pendingFocus，组合完成后补拉——
+        // 同步 requestFocus 落空会全段失焦、IME 收起（真机 2026-11-28 实证）。
+        pendingFocus = Triple(segId, caret, scroll)
+    }
+    // 滚动交给焦点自身 bringIntoView 最小滚动：显式 requestScrollToItem 会把目标段
+    // 顶到视口首位，焦点段在屏内/屏尾时整页内容被滚出屏幕（真机 2026-11-29 报障
+    // 「新增列表整屏刷新」「退格后当前行变屏幕第一行」，scroll 参数保留作显式禁滚位）。
 }
 
 /** 行内 mark 开关（D5 口径放宽）：**有非折叠选区→直接套选中文字**（选区保持，可叠加
@@ -59,8 +70,11 @@ fun NoteComposerEditorState.closeFormatPanel() {
 }
 
 fun NoteComposerEditorState.undo() {
+    android.util.Log.d("format-panel", "undo tap stateCanUndo=$canUndo docCanUndo=${doc.canUndo}")
     doc.undo()
-    reflect(doc.consumeOutcome())
+    val out = doc.consumeOutcome()
+    android.util.Log.d("format-panel", "undo after docCanUndo=${doc.canUndo} segs=" + doc.segs.filterIsInstance<NoteTextSeg>().joinToString("§") { it.spans.plain })
+    reflect(out)
 }
 
 fun NoteComposerEditorState.redo() {

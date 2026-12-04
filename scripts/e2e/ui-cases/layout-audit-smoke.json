@@ -1,0 +1,19 @@
+{
+  "name": "layout-audit-smoke",
+  "desc": "0.5.6 layout_audit 探针冒烟：home 页跑 layoutAudit op，验证六类事实可达与阈值断言面（无 outOfScreen / siblingGroups 超限）",
+  "steps": [
+    { "op": "restart", "args": {} },
+    { "op": "navigate", "args": { "page": "home" } },
+    {
+      "op": "layoutAudit",
+      "args": {
+        "maxOutOfScreen": 0,
+        "maxCoveredText": 99
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": { "anchor": { "text": "记点什么…" } }
+    }
+  ]
+}

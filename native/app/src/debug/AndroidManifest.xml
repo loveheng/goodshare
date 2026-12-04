@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 仅 debug 变体：instrumented Compose 测试宿主活动。放在主包而非 ui-test-manifest
+     的 .test 包——部分设备上 instrumentation 进程在主包，启动 .test 包活动会报
+     "Intent in process X resolved to different process X.test"（2026-11-29 PLQ110 实证）。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="false" />
+    </application>
+</manifest>

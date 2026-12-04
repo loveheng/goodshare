@@ -24,6 +24,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.zzh.goodshare.ui.theme.Insets
 
@@ -51,6 +54,18 @@ internal fun EditorActionRow(
         }
         IconButton(onClick = { state.redo() }, enabled = state.canRedo) {
             Icon(Icons.Outlined.Redo, contentDescription = "重做")
+        }
+        // 格式开关（方案 A 2026-11-27 拍板）：面板入口唯一化到工具行，FocusBadge 双入口退役；
+        // selected=primary 橘红仅动作/选中口径
+        IconButton(onClick = { state.panelOpen = !state.panelOpen }) {
+            Text(
+                "Aa",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (state.panelOpen) scheme.primary else scheme.onSurface,
+                ),
+                modifier = Modifier.semantics { contentDescription = "格式" },
+            )
         }
         Row(
             Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(end = Insets.sm.dp),

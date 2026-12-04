@@ -11,7 +11,6 @@ fun ComposerDoc.insertSeededFragment(seg: NoteTextSeg, md: String) {
     val replaceEnd = seg.spans.selExtent.coerceIn(at, len)
     beginStructuralStep()
     insertSeededSpans(seg.spans, frag, at, replaceEnd)
-    deriveLineRuns(seg.spans)
     val caret = (at + frag.plain.length).coerceIn(0, seg.spans.plain.length)
     seg.spans.selBase = caret
     seg.spans.selExtent = caret

@@ -1,0 +1,186 @@
+{
+  "name": "secondary-pages-smoke",
+  "desc": "P0 白名单 + 0.5.4 带参路由：update/taskQueue/recentDeleted/attachMigration 直落，machine 经 paramBuilders 传 itemId 落空态（recentDeleted 空态断言改标题锚：真机库内有删除条目，空态文案不恒定）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "update"
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "update"
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "当前版本"
+        }
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "taskQueue"
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "taskQueue"
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "AI 任务队列"
+        }
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "recentDeleted"
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "recentDeleted"
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "最近删除"
+        }
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "attachMigration"
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "attachMigration"
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "没有需要迁移的引用附件"
+        }
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "machine/{itemId}",
+        "itemId": "debug-empty"
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "machine/{itemId}"
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "机器态"
+        }
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

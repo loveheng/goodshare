@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -154,7 +155,11 @@ internal fun McpPage(onExit: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = running, onCheckedChange = if (busy) null else ::toggle)
+                    Switch(
+                        checked = running,
+                        onCheckedChange = if (busy) null else ::toggle,
+                        modifier = Modifier.testTag("mcp_service_switch"),
+                    )
                 }
             }
             lastError?.let { err ->

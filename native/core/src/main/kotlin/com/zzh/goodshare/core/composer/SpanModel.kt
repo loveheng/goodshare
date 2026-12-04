@@ -13,11 +13,13 @@ data class InlineRun(val start: Int, val end: Int, val mark: InlineMark, val url
 /** 行级档位 run（速记所见即所得的行标题）：纯文本坐标 [start, end)，恒与实际整行对齐。 */
 data class SpanLevelRun(val start: Int, val end: Int, val level: Int)
 
-/** 列表种类（有序序号不由 run 存储——始终由所处连续有序组实时推算）。 */
-enum class SpanListKind { BULLET, TODO, ORDERED }
+/** 列表/引用行种类（行属性真相）。有序序号不由 run 存储——始终由所处连续有序组实时推算。 */
+enum class SpanListKind { BULLET, TODO, ORDERED, QUOTE }
 
-/** 行列表 run：[start, end) 覆盖一整行（不含行尾 \n）；多行列表项续行（≥2 空格缩进）
- *  几何延伸进 end 仍算一个列表项（凹槽只按首行画一次）。标题与列表互斥（标题优先）。 */
+/** 行属性 run：[start, end) 覆盖一整行（不含行尾 \n）；多行列表项续行（≥2 空格缩进）
+ *  几何延伸进 end 仍算一个列表项（凹槽只按首行画一次）。标题与列表互斥（标题优先）。
+ *  行属性真相（2026-11-28 拍板）：plain 零标记，本 run 是行身份唯一事实源——不再从
+ *  文本 parseLine 反解。QUOTE 行属性驱动序列化（`> ` 前缀），编辑器无凹槽无圆点。 */
 data class SpanListRun(val start: Int, val end: Int, val kind: SpanListKind, val done: Boolean = false)
 
 /** 围栏代码块区域 run（S4 派生视图）：[start, end) 含两道围栏行本体；未合栏到文本末。

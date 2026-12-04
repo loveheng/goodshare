@@ -1,0 +1,87 @@
+{
+  "name": "vault-smoke",
+  "desc": "保险箱视图（状态层）：抽屉入口 → 保险箱空态 → 退出按钮回全量视图（vault_S1 基线已采集，补 pixelCompare 断言）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "label": "菜单"
+        }
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "低频与隐私入口"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "text": "保险箱"
+        }
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "保险箱是空的"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "vault_S1.png"
+      }
+    },
+    {
+      "op": "pixelCompare",
+      "args": {
+        "baseline": "vault_S1"
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "tap_node",
+        "json": {
+          "label": "退出保险箱"
+        }
+      }
+    },
+    {
+      "op": "uiNotContains",
+      "args": {
+        "anchor": {
+          "text": "保险箱是空的"
+        }
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

@@ -36,7 +36,15 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
     var canRedo by mutableStateOf(false)
 
     internal val focusRequesters = mutableMapOf<String, FocusRequester>()
-    internal var listScrollTo: ((Int) -> Unit)? = null
+
+    /** 待补焦点（focusSeg 定位到新建段时，其 FocusRequester 尚未随组合注册——
+     *  requestFocus 同步落空会导致全段失焦 IME 收起；组合完成后由 Editor 消费补拉）。
+     *  三元组第三位=scroll 标记：出列拆出的尾段已在屏内，补拉不得触发滚动对齐。 */
+    var pendingFocus by mutableStateOf<Triple<String, Int, Boolean>?>(null)
+
+    /** 显式拉起软键盘（focusSeg 焦点回传时续项不丢 IME 连接——字段已聚焦时
+     *  requestFocus 是 no-op，IME 被值替换打断后须显式 show）。 */
+    var showKeyboard: (() -> Unit)? = null
 
     /** 段变更（结构+文字都回调，携带草稿行快照——宿主防抖落盘）。 */
     var onDirty: ((List<List<String>>) -> Unit)? = null
@@ -71,10 +79,32 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
             return
         }
         val composing = new.composition
-        // ⑤ 格式退化自动恢复：段首行结构标记被编辑冲掉（结构型→plain：删光重打/整体
-        // 替换）自动恢复原结构型（如空列表项/空标题），防「格式静默丢失」；主动退出
-        //（浮层选 plain/段首退格）不经此路径不误恢复。
-        val beforeKind = lineKindOf(seg.spans.plain, 0)
+        // 软键盘回车修复（2026-11-26 实测）：IME 把回车当 '\n' 文本提交，不经
+        // onPreviewKeyEvent 按键门（segEnter）——直接 applyTextEdit 会丢列表续标记
+        // （待办行换行后不出 `- [ ] `）。识别「纯换行插入」编辑，路由引擎
+        // enterOnListLine（enterWithMarker：续同类型标记/空项出列/标记区只换行）；
+        // 非列表行 gate 不接，落回原 applyTextEdit 路径（粘贴多行不受影响）。
+        val oldPlain = seg.spans.plain
+        if (new.text.length == oldPlain.length + 1) {
+            val p = new.selection.end - 1
+            if (p in 0..oldPlain.length && new.text[p] == '\n' &&
+                new.text.startsWith(oldPlain.substring(0, p)) &&
+                new.text.endsWith(oldPlain.substring(p))
+            ) {
+                val gate = doc.enterOnListLine(
+                    seg,
+                    TextValue(text = oldPlain, selBase = p, selExtent = p, composingStart = -1, composingEnd = -1),
+                )
+                if (gate == KeyGateResult.HANDLED) {
+                    reflect(doc.consumeOutcome(), textEdited = true)
+                    return
+                }
+            }
+        }
+        // ⑤ 格式退化自动恢复已移除（2026-11-26 用户两次实测）：IME 删除路径下恢复会把
+        // 标记复活——软键盘退格不走按键门（segBackspaceAtStart 只拦 KeyEvent），删标记
+        // 字符 → 行变 plain → 恢复重插 → 无限复活「退不出来」。空列表项的保留已由既有
+        // 手势覆盖：空项退列（空项双回车）+ 行首退格出列（backspaceOutdentAt）。
         doc.applyTextEdit(
             seg,
             TextValue(
@@ -87,31 +117,54 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
             activeMarks.toList(),
         )
         reflect(doc.consumeOutcome(), textEdited = true)
-        if (beforeKind != BlockKind.PLAIN && lineKindOf(seg.spans.plain, 0) == BlockKind.PLAIN) {
-            doc.setLineKind(seg, beforeKind.toTarget())
-            reflect(doc.consumeOutcome())
-        }
         // ① 修订（2026-11-24）：打字不再收盘——面板随 IME 展开/收起与打字保持展开，
         // 仅拖动滚动/切后台/动作行等明确离场意图才收（悬浮球退隐对位已废弃）
         // IME 守卫：引擎文本与回写值一致时不覆写（保组合态）；引擎改写文本
         // （B+ 重编号/拆段）时从镜像回写（组合清空对位 ctrl.text 写语义）。
+        // 2026-11-26 复验：元数据级差异（composition/selection）也不得整值覆写——
+        // IME 提交帧整值回写会打断 BasicTextField 内部缓冲同步（paint 滞留空行，
+        // 滚动才恢复）；文本一致时保持 IME 自身缓冲为真相，仅选区不同做纯选区同步。
         val mirrored = mirrorOf(seg)
-        if (mirrored != new) {
-            segValues[seg.id] = TextFieldValue(
+        when {
+            mirrored.text != new.text -> segValues[seg.id] = TextFieldValue(
                 text = mirrored.text,
                 selection = mirrored.selection,
                 composition = null,
             )
+            mirrored.selection != new.selection -> segValues[seg.id] = new.copy(selection = mirrored.selection)
         }
     }
+
+    /** UI 可观测段序列快照：reflect 后刷新（doc.segs 非观测态，此处是宿主 LazyColumn
+     *  增量 diff 的唯一数据源——撤销/装载/拆段后按 item key granular 更新，无整树闪烁）。 */
+    var segsView by mutableStateOf<List<NoteSeg>>(emptyList())
+        internal set
+
+    /** 渲染代数：每次 reflect 递增。EditorSegField 读它强制 BasicTextField 重算
+     *  VisualTransformation——修复「引擎/镜像已更新但绘制层滞留旧内容，滚动才恢复」
+     *  的 paint 滞后（2026-11-26 用户实测：列表行编辑后文字不渲染）。 */
+    var renderTick by mutableStateOf(0)
+        internal set
 
     /** 把引擎 [EditOutcome] 反射为 UI 副作用：重建（结构变更/撤销钮翻转）、焦点
      *  （经 segId 定位）、帧尾释放被移段、落盘/保存回调。 */
     fun reflect(out: EditOutcome?, textEdited: Boolean = false) {
         if (out == null) return
+        // 临时诊断（拆段后新行远距报障，2026-11-29）：段结构 dump
+        android.util.Log.d(
+            "list-debug",
+            "n=${doc.segs.size} " + doc.segs.filterIsInstance<NoteTextSeg>().mapIndexed { i, s ->
+                "[${i}]${s.spans.plain.replace("\n", "⏎")}R" +
+                    s.spans.listRuns.joinToString(",") { "(${it.start},${it.end},${it.kind})" }
+            }.joinToString(" "),
+        )
         if (out.clearActiveMarks) activeMarks = emptySet()
         canUndo = doc.canUndo
         canRedo = doc.canRedo
+        // 渲染代数：驱动 VisualTransformation remember 键重算，修绘制层 paint 滞后
+        renderTick++
+        // UI 可观测段序列快照：LazyColumn 按 item key 增量 diff（替代整树销毁重建）
+        segsView = doc.segs.toList()
         // 镜像全量重刷：结构变更/撤销重建后段对象全新（id 重编），旧 id 值态清掉
         val alive = doc.segs.filterIsInstance<NoteTextSeg>().map { it.id }.toSet()
         segValues.keys.retainAll(alive)
@@ -122,7 +175,7 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
         }
         val focusId = out.focusSegId
         if (focusId != null && out.focusCaret >= 0) {
-            focusSeg(focusId, out.focusCaret)
+            focusSeg(focusId, out.focusCaret, scroll = !out.noScroll)
         }
         onDirty?.invoke(doc.toRows())
         onChanged?.invoke()

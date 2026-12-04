@@ -1,7 +1,9 @@
 package com.zzh.goodshare.ui.composer
 
 import com.zzh.goodshare.core.composer.parseLine
+import com.zzh.goodshare.core.composer.QuickNoteSpans
 import com.zzh.goodshare.core.composer.SpanListKind
+import com.zzh.goodshare.core.composer.quickNoteLevelAt
 
 /** 段类型枚举（引导层·统一排版规约；lib/ui/theme/block_presentation.dart 镜像）：
  *  正文 / 一级标题 / 二级标题 / 无序列表 / 引用 / 待办——侧轨角标、打样浮层、正文渲染
@@ -34,33 +36,26 @@ fun blockPresentationOf(kind: BlockKind): BlockPresentation =
 fun blockSample(kind: BlockKind): String = when (kind) {
     BlockKind.H1 -> "标题一"
     BlockKind.H2 -> "标题二"
-    BlockKind.BULLET -> "列表项"
-    BlockKind.QUOTE -> "引用文字"
+    BlockKind.BULLET -> "列表"
+    BlockKind.QUOTE -> "引用"
     BlockKind.PLAIN -> "正文"
-    BlockKind.TODO -> "待办项"
+    BlockKind.TODO -> "待办"
 }
 
 /** 行类型推断（文本真相）：给定整段文本与光标偏移，取光标所在行的结构身份。
  *  直接复用 parseLine（L1/L2 共用原语，禁旁路正则）。编辑器仅落 H1/H2（档位 >2 归并
  *  到 H2）；有序项在角标里并入圆点（编辑器列表视觉只有 bullet）。 */
-fun lineKindOf(plain: String, caret: Int): BlockKind {
-    val c = caret.coerceIn(0, plain.length)
-    var start = 0
-    for (i in 0 until c) {
-        if (plain[i] == '\n') start = i + 1
+fun lineKindOf(spans: QuickNoteSpans, caret: Int): BlockKind {
+    val c = caret.coerceIn(0, spans.plain.length)
+    quickNoteLevelAt(spans, c).let { level ->
+        if (level == 1) return BlockKind.H1
+        if (level == 2) return BlockKind.H2
     }
-    val nl = plain.indexOf('\n', start)
-    val line = plain.substring(start, if (nl < 0) plain.length else nl)
-    val shape = parseLine(line)
-    if (shape.isHeading) return if (shape.level == 1) BlockKind.H1 else BlockKind.H2
-    if (shape.isList) {
-        return when (shape.listKind) {
-            SpanListKind.BULLET -> BlockKind.BULLET
-            SpanListKind.TODO -> BlockKind.TODO
-            SpanListKind.ORDERED -> BlockKind.BULLET
-            else -> BlockKind.PLAIN
-        }
+    val run = spans.listRuns.firstOrNull { it.start <= c && c <= it.end } ?: return BlockKind.PLAIN
+    return when (run.kind) {
+        SpanListKind.BULLET -> BlockKind.BULLET
+        SpanListKind.TODO -> BlockKind.TODO
+        SpanListKind.ORDERED -> BlockKind.BULLET
+        SpanListKind.QUOTE -> BlockKind.QUOTE
     }
-    if (shape.isQuote) return BlockKind.QUOTE
-    return BlockKind.PLAIN
 }

@@ -2,12 +2,53 @@
   "name": "mcp-smoke",
   "desc": "MCP 面冒烟：mcp 路由落定 + 页面语义锚点（back 动作在用例链内偶发主线程挂起，暂用 navigate home 收口，见 todos）",
   "steps": [
-    { "op": "navigate", "args": { "page": "mcp" } },
-    { "op": "sleep_ms", "args": { "ms": 1500 } },
-    { "op": "routeEquals", "args": { "route": "mcp" } },
-    { "op": "uiContains", "args": { "anchor": { "text": "MCP" } } },
-    { "op": "navigate", "args": { "page": "home" } },
-    { "op": "sleep_ms", "args": { "ms": 1500 } },
-    { "op": "routeEquals", "args": { "route": "home" } }
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "mcp"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1500
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "mcp"
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "MCP"
+        }
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1500
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
   ]
 }

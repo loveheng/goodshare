@@ -124,13 +124,6 @@ internal fun ExpandedPanelWithState(onCollapse: () -> Unit, editorState: NoteCom
     var showTagEditor by remember { mutableStateOf(false) }
 
     LaunchedEffect(editorState) {
-        // 面板开合随写随持久化（进程被杀重开后面板状态幸存，2026-11-24 实证）
-        launch {
-            snapshotFlow { editorState.panelOpen }.collect {
-                QuickNoteCache.panelOpen = it
-                scheduleDraftSave()
-            }
-        }
         editorState.onDirty = { rows ->
             QuickNoteCache.rows = rows
             scheduleDraftSave()
@@ -176,14 +169,14 @@ internal fun ExpandedPanelWithState(onCollapse: () -> Unit, editorState: NoteCom
                                 AppGraph.handler.execute(
                                     CollectCommand(
                                         itemType = InboxItem.TYPE_NOTE,
-                                        sourceApp = "速记",
+                                        sourceApp = "笔记",
                                         rawContent = body,
                                         humanTitle = noteTitleOf(segments), // 无一级标题不写 title → 详情落时间标题
                                         tags = tags,
                                     ),
                                 )
                             } else {
-                                AppGraph.collector.collectText(body, sourceApp = "速记", tags = tags)
+                                AppGraph.collector.collectText(body, sourceApp = "笔记", tags = tags)
                             }
                             // 成功三清：编辑器/热缓存/持久草稿（面板保持张开可连续记）
                             editorState.loadRows(emptyList())

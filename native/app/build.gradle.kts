@@ -74,9 +74,9 @@ dependencies {
     // 不启用（Flutter 侧同款接管模式，thirdconnect 契约面经 SDK 冻结）。
     implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.0")
 
-    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.4）。
+    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.6）。
     // 仅 debug 编译面（release 变体 DebugBridgeWiring 空实现，库不进生产产物）。
-    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.5")
+    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.6")
     // 桥 Compose 语义树投影（SemanticsNode → DebugNode）：ui-tree/uiContains 观测面数据源。
     // 0.5.0 补发勾选态投影（ToggleableState → checked/toggleState），须与主桥 0.5.3 同批升级
     debugImplementation("com.appdebugbridge:app-debug-bridge-compose:0.5.0")
@@ -136,6 +136,16 @@ dependencies {
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.0") // TEMP: T4.9 delete_item HTTP 复现，归因后移除
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    // Compose UI instrumented 测试（composer 尾段滚动手感回归；同 BOM 缓存组合）
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    androidTestImplementation("androidx.compose.ui:ui-test-manifest")
+    // coroutines-test 的服务文件会遮蔽 app APK 的 AndroidExceptionPreHandler 条目
+    // （ServiceLoader 报 "Exception handler was not found"）——显式合并进测试 APK
+    androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    // ExceptionCollectorAsService 须在 app 侧 classloader 可见（插桩 app APK 资源优先、
+    // 测试 APK 类对其不可见），debug-only 不进 release 产物
+    debugImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.10.2")
     // 夹具生成：QR 码位图（test-only，不入产物）
     androidTestImplementation("com.google.zxing:core:3.5.3")
 

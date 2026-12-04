@@ -77,7 +77,7 @@ import kotlinx.coroutines.withContext
  * behavior/e4-capture.md §6）。类型网格 7 项 2 列；选中后切该类型专用录入 UI，
  * 左上角返回类型选择。写入路径与系统分享同源（CollectCommand / TextCollector）。
  *
- * sourceApp 口径（实然照录）：无预选（导入资源全网格）=「速记」；预选类型
+ * sourceApp 口径（实然照录）：无预选（导入资源全网格）=「笔记」；预选类型
  * （拍照一步直达）=「手动添加」。草稿面：文本类 draftId=quick_note（800ms 防抖 +
  * 退后台 flush；提交成功清草稿；失败不清可重试——R1）。
  */
@@ -149,7 +149,7 @@ fun AddSheetHost(onDismiss: () -> Unit, initialType: String?) {
     var selected by remember { mutableStateOf(initialType) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val sourceApp = if (initialType == null) "速记" else "手动添加"
+    val sourceApp = if (initialType == null) "笔记" else "手动添加"
 
     // ── 草稿（文本类 url/note；800ms 防抖 + 退后台 flush + 成功清）──
     var draftText by remember { mutableStateOf("") }
@@ -461,7 +461,7 @@ fun AddSheetHost(onDismiss: () -> Unit, initialType: String?) {
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         minLines = 4,
                         maxLines = 8,
-                        placeholder = { Text("速记一段话…（合并模式下同源连续速记会追加为一条）") },
+                        placeholder = { Text("笔记一段话…（合并模式下同源连续笔记会追加为一条）") },
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {

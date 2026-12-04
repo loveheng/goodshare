@@ -1,0 +1,72 @@
+---
+dev-loop: devlog
+format: v1
+epic: editor-issue-audit
+total-merged: 0
+last-merge: none
+---
+
+（开发过程日志按行追加：[变更]/[验证]/[note]/[SSOT 修正]；≥5 条自动归并进 memory.md——dev-loop §2）
+- [2026-11-26] [拍板]: 编辑器沉浸模式两项拍板：①底部工具行=方案 A 自动隐藏呼出（打字隐藏/停顿点按上滑呼出，功能全保留）②键盘=并入沉浸模式一并做（全屏+adjustNothing 覆盖+光标滚动兜底，接受跨输入法 insets 卡死风险）。评估纪要=docs/design/editor-issue-audit.md
+- [2026-11-26] [决策]: 覆盖式键盘风险降级（用户质疑成立）：上轮遮罩带=insets 动画值做 padding 的混合态产物（imePinned 自贴实现），非 adjustNothing 固有缺陷；纯覆盖式布局不响应 insets 动画值→无卡死带，卡帧仅延迟光标兜底滚动。实施纪律：①不拿 ime insets 做动画式 padding ②光标可视性全走滚动兜底
+- [2026-11-26] [变更]: 「速记」用户面文案改「笔记」：AddSheet sourceApp/placeholder+头注释、QuickNotePanels 两处 sourceApp（落库值，详情/分享 PDF/卡片元信息行同步显示）；合并模式按 sourceApp 字符串判同源——新值「笔记」与存量「速记」条目 5 分钟窗口内不互并，一次性过渡可忽略；insets 动画值确认：实施沉浸模式后项目内无消费方（唯一使用点 imePinned 自贴机制将被纯覆盖+滚动兜底替代）
+- [2026-11-26] [验证]: cd native && ./gradlew :app:compileDebugKotlin → BUILD SUCCESSFUL（仅既有 deprecation 警告）
+- [2026-11-26] [拍板]: 工具行处置二次修正（用户拍板）：常驻不隐藏，推翻方案 A 自动隐藏呼出——沉浸模式收敛为「键盘纯覆盖+光标滚动兜底+工具行常驻」，免显隐状态机
+- [2026-11-26] [变更]: 沉浸编辑模式实施（键盘覆盖式，工具行常驻随键盘出收）：①manifest adjustResize→adjustNothing（窗口不随键盘收缩；其余 5 处 imePadding 组件读 WindowInsets.ime 不受模式影响零改动）②NoteComposerEditor 摘除 imePinned 参数统一为常贴键盘上沿（inset 扣盒底偏移的既有修正在 adjustNothing 下语义更稳：rootView 恒高）③内容区底部预留=工具层+键盘重叠量+键盘弹出瞬间焦点段滚动兜底（仅 0→正跳变触发一次）④QuickNotePanels 去 imePinned 传参、QuickNoteBar 注释口径更新。风险位=系统 IME insets 动画卡顿仅致工具行贴靠动画短暂停滞（adjustNothing 无双重让位，无遮罩带缝隙）
+- [2026-11-26] [验证]: :app:compileDebugKotlin BUILD SUCCESSFUL；:core:test 636 例 2 挂（PdfToMdGoldenTest 既有环境失败不变）；未执行: 真机复验（设备未连接）
+- [2026-11-26] [验证]: 真机 3B161700Y0600000 复验：编辑器全链路绿——editor-smoke/editor-type-persist(打字+IME 可见+面板贴靠)/editor-ux-shots/search-input 全 PASS；全量 18 例 13/18，5 挂(detail-tag/vault/vault-write/media-fullscreen/settings-subpages)单独重跑仍挂=种子数据漂移（「图片条目」种子已不在库、保险箱非空、「附件迁移」滚动定位失效），与 adjustNothing 无关，已登记待办
+- [2026-11-26] [变更]: 速记展开=真全屏（用户重评估拍板：三 tab 也隐藏）：QuickNoteBar 增 onExpandedChanged 回调（LaunchedEffect(expanded) 外抛，播种/拖拽/点按/收起四通道全覆盖）+HomeShell 持 quickNoteExpanded 态挂底栏隐藏矩阵（!selectionMode && !vaultOnly && !quickNoteExpanded）；工具行贴键盘上沿为既有行为不动
+- [2026-11-26] [验证]: 真机 3B161700Y0600000 uiautomator 双向实证：展开→底部三 tab（全部/工作区/设置）从语义树消失+根容器满屏 1272x2800；收起→把手回屏+三 tab 恢复。:app:assembleDebug BUILD SUCCESSFUL 装机 Success
+- [2026-11-26] [变更]: [修复] 工具行键盘展开时不显示（占空间无图标，真机像素实证条带均一背景）：modifier 顺序错误——height(48dp) 在前钳死总高，windowInsetsPadding(ime≈1000px) 在内部扣除把内容区钳到 0，图标零空间不绘制而 48dp 空壳仍在。修复=inset padding 提到 height 之前（padding 撑出 48dp+键盘重叠量总高，内容落键盘上沿）。教训候选：固定高度节点挂 windowInsetsPadding 必须 padding 在前
+- [2026-11-26] [验证]: 真机像素复验：键盘顶 y=1739，其上方 48dp 条带 y=1569 出现图标像素（max 228），工具行随键盘上沿绘制 ✓；:app:assembleDebug BUILD SUCCESSFUL 装机 Success
+- [2026-11-27] [拍板]: 格式入口收进工具条=方案 A（2026-11-27 拍板）：工具行加「Aa」格式开关钮替代 FocusBadge 双入口，面板锚点改贴工具行上沿；FocusBadge/panelOpen 持久化退役；⑥拍板过渡为「结构档选完回工具行常态，B/I 保持展开」。评估纪要=docs/design/editor-issue-audit.md §格式收进工具条评估（A/B/C 三案美学+交互对照）
+- [2026-11-27] [变更]: 方案 A 落码：①EditorActionRow 钉住区 undo/redo 后加「Aa」格式开关钮（semantics contentDescription=格式，selected=primary 橘红口径）②BlockFormatPanel 锚点改贴工具行上沿（padding bottom=TOOL_LAYER+imeOverlap，弃 windowInsetsPadding 同锚叠放）③FocusBadge 双入口退役（EditorSegField 调用+函数体删除，composer-format-badge 锚随之消失）④panelOpen 持久化退役（QuickNoteBar 播种/草稿恢复、QuickNotePanels snapshotFlow 摘除；QuickNoteDraft codec 字段保留写 false 保字节金样兼容）。验证: :app:assembleDebug BUILD SUCCESSFUL（首轮 Text contentDescription 参数误用已改 semantics）；未执行: 装机+真机走查——设备掉线
+- [2026-11-27] [验证]: 未执行: 设备掉线（adb devices 空），装机与真机走查待设备重连
+- [2026-11-27] [验证]: 真机 3B161700Y0600000 走查方案 A 全过：①Aa 钮在语义树（content-desc=格式，工具行区）②FocusBadge 残留=0 ③点 Aa 面板贴工具行上沿弹出（H1 瓦片 y2269 vs 工具行 y2646，留 build/e2e/plan_a_panel.png）④键盘态整体贴靠（键盘顶 1739，Aa y1613-1697 条带图标像素 228）⑤点 H1 面板即收（瓦片残留 0，Aa 保留）——⑥拍板新语义=结构档选完回工具行常态
+- [2026-11-27] [变更]: [修复] 格式卡片悬空脱离工具行（用户报「位置不美观」）：方案 A 锚点改造后 BlockFormatPanel Surface 内部残留旧锚点时代的 bottom=TOOL_LAYER 内让位，与新锚点 modifier 的同量让位叠加（≈336px），卡片被顶到半空。修复=删 Surface 内部旧 bottom padding，贴行偏移统一由调用侧锚点承担；目检贴行确认。教训候选：组件自带避让 padding 与调用侧锚点偏移不得重复承担同一位移
+- [2026-11-27] [验证]: 真机 3B161700Y0600000：键盘顶 1739，工具行 Aa y1613-1697，面板 H1 瓦片 y1432-1488——卡片紧贴工具行上沿仅 sm 间距（修复前悬空 ~260px 死带）；目检截图 build/e2e/fmt_fixed_strip.png；:app:assembleDebug BUILD SUCCESSFUL 装机 Success
+- [2026-11-27] [变更]: [实施] 格式面板点外即收（[4] 方案 A 拍板）：编辑器 Box 点空白 detectTapGestures 追加 closeFormatPanel（点空白=收面板+聚焦文末两动作叠加；点正文段落=焦点转移不收；点媒体卡=卡片手势胜出不收，留观察）。浮层心智闭环完成：选完即收/拖动收/动作行收/点外收
+- [2026-11-27] [验证]: 真机 3B161700Y0600000 冷启动逐步走查：Aa 开面板 H1 瓦片=1 → 点编辑器空白 H1=0、工具行 Aa=1（面板收、工具行壳在）；:app:assembleDebug BUILD SUCCESSFUL 装机 Success
+- [2026-11-27] [验证]: 桥驱动链路实证：tap_text/set_text/screenshot 全通，笔记入库详情页渲染在案（/data/local/tmp/goodshare-e2e + 仓内 .e2e-*.png）
+- [2026-11-27] [变更]: 格式体验e2e改道 debug-bridge 语义驱动（tap_text/set_text/screenshot 免坐标），建全格式使用说明笔记入库；试验件留存 native/app uiautomator 依赖 + EditorFormatE2eTest.kt
+- [2026-11-27] [验证]: 真机复验：光标在正文行时非编辑行标记全隐藏（标题/列表/引用），光标回编辑行按 revealLine 语义回显；assembleDebug BUILD SUCCESSFUL
+- [2026-11-27] [变更]: S1显隐修复：未聚焦段标记泄漏——EditorSegField 加 onFocusChanged 焦点态，未聚焦段 caret 传 -1；hiddenMarkerRanges 把 caret<0 视为全隐藏（防 coerceIn 钳回 0）
+- [2026-11-27] [变更]: 列表/待办换行体验排查（真机桥驱动 keyevent 66）：无序续行✓；空项退出留 \\n\\n 多一空行；待办行尾回车未见续项（存疑）；有序插入新项后续编错号（有序乙 2.→1. 应为 3.）；待办勾选框偶发破损字形
+- [2026-11-27] [验证]: 三场景真机复验：有序跨段续编 3.✓（.e2e-42/43/44）待办续项✓勾选框字形✓；core:test 636 例仅存量 PDF 环境缺 libpdfium.so 2 例失败
+- [2026-11-27] [变更]: #4 待办回车续项复核为误报（dump 过滤漏报空续项段，实际-[空格]续项正常）；#5 勾选框▹破损字形判定与 S1 泄漏同源（字面标记凹槽区裁剪残影），显隐修复后不复现，挂账观察
+- [2026-11-27] [变更]: 方案A实施：列表行切正文时拆段（splitSegmentAroundCaretLine：caret行独立成段无凹槽自然靠左，前后列表行留原段）；新增 SetLineKindSplitTest 2例钉住两场景
+- [2026-11-27] [验证]: JVM SetLineKindSplitTest 2例全过（末行/首行拆段+凹槽断言）；core:test 638例仅存量PDF环境2例失败；设备端全路径复验受阻于 IME 注入噪声（keyevent全角化/焦点不随tap同步），待真机手验
+- [2026-11-27] [SSOT 修正]: 旧 编辑态隐藏标记透明占位保留宽度（§4.5） ➔ 新 零宽隐藏（隐藏标记从渲染串删除+OffsetMapping 双向补偿）；动机：隐藏标记占位使列表行正文被顶出对齐位（用户实测）。实现=buildSpanTransformed（边界分段法保留，隐藏段跳过 append）。设计稿 note-editor-source-of-truth.md §4.5 待同步
+- [2026-11-27] [变更]: 零宽隐藏首版丢边界分段致样式全失（run/档位覆盖判断失效），恢复边界分段法仅隐藏段跳过；装机待手验
+- [2026-11-28] [变更]: [实施] 行属性真相重构落地（方案A一步到位，外露契约 human_md/MCP 冻结）：①SpanModel listRuns 增 QUOTE、plain 零标记为唯一正文事实源 ②SeedSerialize 重写=播种剥标记建属性/序列化按属性再生 marker（有序组实时推算，Renumber 退役）③TextActions 重写=enterWithAttrs/backspaceOutdentAttrs/setLineKindAt 纯属性操作 ④ComposerDocText syncSegFromCtrl 走 SpanAdjust 随动+extendListContinuations 续行延伸，回车接续/空项退出/防误退 latch 全走属性 ⑤渲染简化：Reveal/S1 显隐/零宽映射/hiddenMarkerRanges/buildSpanTransformed 整体删除，EditorSpanStyle 回归恒等 AnnotatedString ⑥SpanCodec split 修行属性丢失缺陷（拆点恰在 run 行首时两侧都不收录的潜伏 bug，旧模型被 deriveLineRuns 掩盖）
+- [2026-11-28] [验证]: :core:test 608 例仅存量 PDF 环境 2 例失败（libpdfium.so 缺失，与本重构无关）；:app:compileDebugKotlin/:app:assembleDebug BUILD SUCCESSFUL；装机 3B161700Y0600000 Success；测试迁移：marker 契约断言全部迁移为属性断言（SpanCodecTest/TextActionsTest/SetLineKindSplitTest/TextEditPlanTest/ComposerDocSegTest/ComposerDocTest/RoundTrip），RevealTest 随机制退役删除；待用户真机手验：行首敲 `- `/`# ` 输入手感、回车续项/空项退出、待办勾选、引用/标题切换、human_md 进出口渲染
+- [2026-11-28] [验证]: debug-bridge 自动化全格式走查（行属性重构后首轮真机 E2E）：冷启动→底部输入条进编辑器→set_text 清历史乱序草稿→逐格式驱动（Aa 面板 H1/H2/•/☑/▎/B 瓦片 tap_text+面板横滚 swipe）→保存入库→详情页三内容块断言→重开编辑器三段语义树比对。结论：引擎 PASS——编辑态/详情态/重开态三处一致，保存往返无损；格式选完即收（⑥拍板）面板自动收起语义正常；空项待办续行在详情有独立渲染块（勾选框+空体）正常语义。截图存证 build/e2e/e2e-{h1,bullet,todo,quote,saved,detail,detail2}.png
+- [2026-11-28] [变更]: [发现] 桥工具缺口：action set_text 仅命中首个 editable 节点（无 matchIndex 参数），多段编辑器驱动时无法定位第 N 段——本轮走查中脚本误命中段1覆盖其文本（非引擎缺陷，测试脚本失误；已由三态一致断言澄清）。建议：set_text 增 matchIndex/query 扩展，或按 stableId 定位写入
+- [2026-11-28] [修复] 无序列表无法退出（用户真机手验报障）：双根因——①enterWithAttrs 在 adjust 重锚后按旧 caret 找 run，零宽空项 run 被 adjust 锚到下一行（winEnd）致查找落空→纯插 \n 永不退出；修复=list runs 不走 adjust，按插入点边界语义手工分配（行1侧不动/平移/续项继承/空项退出/引用特判/行首下移）②enterOnListLine 缺「非列表行放行」守卫（旧 enterWithMarker 返回 null 落拆段，重写时丢失）→纯文本行回车被吞段不物化；修复=行首加 isListLineAt 门 ③选区推进缺失：enterWithAttrs 不更新 spans.selBase/selExtent，reflect 后光标停在原位，后续回车在旧光标处反复插 \n；修复=enterWithAttrs 内同步推进选区
+- [2026-11-28] [验证]: :core:test 611 例仅存量 PDF 环境 2 例失败；新增回归钉 4 例（续空项后回车退出/行首回车属性下移/非列表行回车放行拆段/列表行回车建空项后再按退出+选区推进断言）；真机 3B161700Y0600000 复验：回车1 建空项→回车2 退出列表（空项属性摘除）→回车3 拆段（守卫生效），修复前后行为对照截图 build/e2e/e2e-exit-{after,fixed2}.png；观察项：三连回车后残留一个多余空段（疑似 keyevent 双投递或拆段 left 保留尾随 \n，量级轻微待观察）
+- [2026-11-28] [评估+修复] 列表回车不延续（用户手验报障+拍板「延续+优雅退出」方向）：评估结论=凹槽本就逐 run 绘制（上轮评估「每段只画一次」有误已更正），真缺口在软键盘回车路径——IME 组合期回车被组合期绝热门禁判为 SPLIT_LINES，materializeNewlines 拆段时右段不继承列表属性 → 软键盘回车不续项；keyevent 自动化走 segEnter 硬件门（LIST_ENTER）故此前测不出。修复=materializeNewlines 拆行时宿主行列表 run 向右段首行继承（同 kind done=false；行体空不继承=空项拆行自然退出）
+- [2026-11-28] [验证]: :core:test 612 例仅存量 PDF 环境 2 例失败；新增回归钉「组合期软键盘回车仍延续列表」（composing 期 applyTextEdit 全链路）；真机复验：多行写入走 SPLIT_LINES 路径后三行各自带凹槽符号（build/e2e/e2e-continue-fixed.png）；退出动线不变（空项回车/行首退格/面板 T）。观察项：桥 set_text 增量投递会在自动化中产生空段残留（测试工具产物，用户打字路径无此问题）
+- [2026-11-28] [修复] 换行后输入法自动收起（用户手验报障）：定位链=dumpsys mInputShown 逐步监测+kb-debug 焦点日志。已修三处：①LIST_ENTER outcome 摘 needsRebuild（rebuildTick++ 会经 key(rebuildTick) 销毁重建作曲器子树致全段失焦）②LIST_ENTER/enterOnListLine outcome 补 focusSegId+focusCaret 焦点回传（reflect 换镜像值后无人重申焦点 IME 连接断开）③新建段 FocusRequester 未注册致 focusSeg requestFocus 静默落空 → EditorState 新增 pendingFocus，NoteComposerEditor 组合完成后 LaunchedEffect 补拉；另接 showKeyboard（LocalSoftwareKeyboardController）显式拉起
+- [2026-11-28] [验证] 键盘收起修复复验（keyevent 通道）：SPLIT 拆段路径键盘已不收（pendingFocus 生效）；LIST_ENTER 续项路径 keyevent 通道仍复现收起——已排除：needsRebuild/rebuildTick、focusSeg 未回传、requester 缺位（均修后仍复现）；疑点=keyevent+dumpsys 通道与真实软键盘路径差异、多轮测试草稿态污染（复现轮次中观察到跳搜索页的异常路由）。待用户手验最新包（build 19:57 后）；若仍收起需提供确切操作序列。核心测试 613 例全绿（存量 PDF 环境 2 例除外），装机 Success
+- [2026-11-28] [变更]: 作曲层底部尾段留白≈45%视口高：滚到尾部可继续上拖，光标行可停屏幕中部编辑（NoteComposerEditor LazyColumn contentPadding+onSizeChanged）
+- [2026-11-28] [验证]: :app:compileDebugKotlin → BUILD SUCCESSFUL
+- [2026-11-29] [变更]: 新增真机 Compose UI 回归用例 ComposerTailScrollTest（尾段末尾与视口底空隙≥25%视口高）；修三件配套：LazyColumn 挂 testTag、debug Manifest 声明 ComponentActivity（.test 包活动在本机 instrumentation 下无法启动）、main 源集 services 文件并 debugImplementation coroutines-test（ServiceLoader 双 APK 类可见性）
+- [2026-11-29] [验证]: :app:connectedDebugAndroidTest ComposerTailScrollTest → 1 test passed (PLQ110)
+- [2026-11-29] [变更]: 列表续行报障引擎级复现测试 2 例：①非组合回车→打字→再回车续项 ②IME组合期回车拆段→打字→再回车续项——两路径引擎行为均正确，设备现象未在引擎层复现，疑似 UI 镜像层或设备 IME 特有路径
+- [2026-11-29] [验证]: :core:test ComposerDocSegTest 12例全绿（含2例新增）
+- [2026-11-29] [变更]: ListGutter 行几何改用 BasicTextField onTextLayout 真实排版（getLineTop/Bottom），替换 TextMeasurer 估算——修列表多行子弹标逐行上飘；临时 list-debug 诊断日志已移除
+- [2026-11-29] [验证]: :app:assembleDebug → 真机7行列表子弹标逐行对齐（d3截图）
+- [2026-11-29] [变更]: 退格出列谓词统一为闭区间（零宽空项 run 命中）+ EditorSegField 对 renderTick 订阅 key 强制凹槽重绘；临时诊断日志已移除
+- [2026-11-29] [验证]: :core:test 13例全绿 + 真机 x1/x2 对照（回车造空项→退格→子弹标消失行保留）
+- [2026-11-29] [变更]: 空项出列升级为拆独立空段：backspaceOutdentAt 在行体为空且上方有内容时按 materializeNewlines 同款口径拆分（split at ls-1 丢弃分隔 \n），出列行不再被列表段凹槽顶住、光标落行最左侧
+- [2026-11-29] [验证]: :core:test 13例全绿 + 真机 f3 截图（退列行顶格渲染、输入落最左侧）
+- [2026-11-29] [变更]: 退格出列闪烁根除：EditorState 新增 UI 可观测段序列快照 segsView（reflect 后刷新），NoteComposerEditor 移除 key(rebuildTick) 整树销毁重建、LazyColumn 改按 item key 增量 diff——结构变更（撤销/拆段/装载）不再整树抖动，撤销滚动位也不再重置
+- [2026-11-29] [验证]: 真机 g1/g2/g3 分时截图：退格出列全程面板/滚动/键盘稳定无闪烁；:core:test 13例全绿
+- [2026-11-29] [变更]: 退格出列后「当前行跳到屏幕第一行」根除：EditOutcome 新增 noScroll 标记（出列拆段 outcome 置位），reflect 焦点传递给 focusSeg(scroll=false) 跳过 requestScrollToItem 滚动对齐；pendingFocus 升级 Triple 携带 scroll 标记（新段补拉路径同防）
+- [2026-11-29] [验证]: 真机 h1/h2/h3 分时截图：退格出列全程无跳变、光标停行首最左侧、输入正常；:core:test ComposerDocSegTest 13例全绿
+- [2026-11-29] [变更]: 新增列表整屏刷新根除：focusSeg 移除无条件 requestScrollToItem（会把焦点段顶到视口首位，焦点段在屏尾时整页内容滚出屏幕变空白）——滚动统一交给焦点自带 bringIntoView 最小滚动；listScrollTo 机制整体退役
+- [2026-11-29] [验证]: 真机 x0/x1 分时截图：应用列表格式后整页内容保持可见、无跳变无空白；ComposerDocSegTest 全绿
+- [2026-11-29] [变更]: 待办复选框不渲染修复：EditorSegField 的 isEmpty 凹槽分支判定读的是普通可变列表（listRuns 原位变更非快照态，Compose 观察不到）——行属性应用后分支滞留旧态复选框永不出现；补 state.renderTick 订阅（挂分支判定之前）强制每次 reflect 重判分支
+- [2026-11-29] [验证]: 引擎实证：TODO run 两次正确落盘（logcat 段结构 dump (0,0,TODO)）、TODO↔BULLET 切换正常；渲染复现证据=面板高亮待办但凹槽仍画圆点（EditorSegField 作用域未订阅 run 原位变更）
+- [2026-11-29] [变更]: 待办不能用根除（根因=焦点真相源失联）：doc.activeSegId 从未被 app 层赋值，activeText 恒回退最后一个文本段——多段草稿下格式面板总应用到文档末尾空段（带旧 (0,0,TODO) 残留）而非用户看着的行；修复=BasicTextField onFocusChanged 同步 activeSegId + focusSeg 程序化焦点同步；辅修=EditorSegField 补 renderTick 订阅使行属性原位变更后凹槽分支重判
+- [2026-11-29] [验证]: 真机端到端：聚焦 456 列表行 → 面板待办 → 引擎落 (24,27,TODO) 且行首渲染出复选框（截图实证）；打点日志证实按钮命中与引擎路径

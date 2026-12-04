@@ -77,6 +77,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -436,7 +437,7 @@ internal fun SettingsPage(onNavigate: (String) -> Unit) {
                     title = "模板库",
                     subtitle = "内容生产模板预览（由 AI 管理，只读）",
                     trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null) },
-                    onClick = { ToastManager.show("模板库 T4.10 落装", ToastKind.INFO) },
+                    onClick = { onNavigate(com.zzh.goodshare.Routes.TEMPLATE_PREVIEW) },
                 )
             }
             // ── S3 备份（T5.3 落装：BackupService/s3_client/backup_manifest sync 域全量直译）──
@@ -560,7 +561,11 @@ private fun SwitchTile(
                 )
             }
         }
-        Switch(checked = value, onCheckedChange = if (enabled) onChecked else null)
+        Switch(
+            checked = value,
+            onCheckedChange = if (enabled) onChecked else null,
+            modifier = Modifier.testTag("settings_switch_$title"),
+        )
     }
 }
 

@@ -65,8 +65,13 @@ import com.zzh.goodshare.wiring.AppLifecycleHub
  * 随 T4.11 全量补满，本节点按 lifted 与累计位移判据（装配注记）。
  */
 @Composable
-fun QuickNoteBar(modifier: Modifier = Modifier) {
+fun QuickNoteBar(
+    modifier: Modifier = Modifier,
+    // 展开态外抛（2026-11-26 拍板）：宿主据此隐藏底部三 tab——编辑面板展开=真全屏
+    onExpandedChanged: (Boolean) -> Unit = {},
+) {
     var expanded by remember { mutableStateOf(QuickNoteCache.expanded) }
+    LaunchedEffect(expanded) { onExpandedChanged(expanded) }
     var dragging by remember { mutableStateOf(false) }
     var dragProgress by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
@@ -82,7 +87,7 @@ fun QuickNoteBar(modifier: Modifier = Modifier) {
     // 编辑器状态（跨收合/形变周期持有；首挂载播种=静态热缓存，静态空→磁盘草稿恢复
     // 两条路径不竞速——静态空才走磁盘，quick-note-draft.md §2.3）
     val editorState = remember {
-        NoteComposerEditorState(QuickNoteCache.rows).also { it.panelOpen = QuickNoteCache.panelOpen }
+        NoteComposerEditorState(QuickNoteCache.rows)
     }
     LaunchedEffect(Unit) {
         if (QuickNoteCache.rows.isEmpty()) {
@@ -93,8 +98,6 @@ fun QuickNoteBar(modifier: Modifier = Modifier) {
                 editorState.loadRows(draft.segs)
                 editorState.pendingTags = draft.tags
             }
-            // 面板开合随草稿恢复（进程被杀重开幸存，2026-11-24）
-            if (draft != null && draft.panelOpen) editorState.panelOpen = true
         } else {
             editorState.loadRows(QuickNoteCache.rows)
             editorState.pendingTags = QuickNoteCache.tags
@@ -109,7 +112,9 @@ fun QuickNoteBar(modifier: Modifier = Modifier) {
             .statusBarsPadding()
             // 基线物理口径修正（2026-11-23）：HomeShell Scaffold content 已让位底栏（bottomBar 顶=2436
             // 与基线同构），此处再 navigationBarsPadding 即双让位（拉手顶多抬 84px 实证）——删
-            .imePadding()
+            // OneNote 式键盘口径（2026-11-25 用户拍板；2026-11-26 全局 adjustNothing 覆盖式）：
+            // 根容器不挂 imePadding——面板恒高不被键盘压缩；工具行/作曲层在编辑器内部
+            // 自贴键盘上沿（随键盘出收，宿主侧 inset 扣盒底偏移）
             .fillMaxSize()
             .padding(horizontal = Insets.sm.dp), // 与内容区同宽语言（Flutter SafeArea+sm 对位）
     ) {

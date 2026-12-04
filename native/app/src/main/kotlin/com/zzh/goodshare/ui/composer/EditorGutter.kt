@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -28,37 +29,53 @@ import com.zzh.goodshare.core.composer.quickNoteOrderedOrdinals
 import com.zzh.goodshare.ui.theme.Insets
 
 /** 列表凹槽（kListGutterWidth=28，仅含列表行文本段启用——无列表段排版零变化）：
- *  逐逻辑行单独 TextMeasurer 量行顶/行高（与输入框整体排版等价）后定位 todo 勾选框
- *  （可点翻勾）/有序实时序号（增删中项自动重排）/bullet 8dp 圆点；行盒内垂直居中
- *  top=行顶+Insets.xs（校平依赖文本框 contentPadding 纵向值）。 */
+ *  行几何优先取字段真实排版 [layout]（onTextLayout 逐行 getLineTop/Bottom）——
+ *  TextMeasurer 估算行高与实际行距存在逐行累积偏差，多行时子弹标整体上飘
+ *  （真机 2026-11-29 实证：第 4 行起圆点飘进行间空隙=用户报障「第二行没格式」）；
+ *  排版未就绪时回退等宽估算。todo 勾选框（可点翻勾）/有序实时序号（增删中项自动
+ *  重排）/bullet 8dp 圆点；行盒内垂直居中 top=行顶+Insets.xs。 */
 @Composable
-internal fun ListGutter(seg: NoteTextSeg, state: NoteComposerEditorState, baseStyle: TextStyle) {
+internal fun ListGutter(
+    seg: NoteTextSeg,
+    state: NoteComposerEditorState,
+    baseStyle: TextStyle,
+    layout: TextLayoutResult?,
+) {
     val scheme = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val lines = seg.spans.plain.split("\n")
-    // 行高镜像：逐行量（同风格下行高一致；Flutter 版逐逻辑行单独 TextPainter 对位）
-    val lineLayouts = lines.map { l ->
-        measurer.measure(
-            AnnotatedString(l),
-            TextStyle(fontSize = baseStyle.fontSize, lineHeight = baseStyle.lineHeight, fontFamily = baseStyle.fontFamily, fontWeight = baseStyle.fontWeight),
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
-    val tops = ArrayList<Float>(lineLayouts.size)
-    val heights = ArrayList<Float>(lineLayouts.size)
-    var probe = 0f
-    for (p in lineLayouts) {
-        tops.add(probe)
-        heights.add(p.size.height.toFloat())
-        probe += p.size.height
+    val tops = ArrayList<Float>(lines.size)
+    val heights = ArrayList<Float>(lines.size)
+    var total = 0f
+    if (layout != null && layout.lineCount >= lines.size) {
+        for (i in lines.indices) {
+            val t = layout.getLineTop(i).toFloat()
+            tops.add(t)
+            heights.add(layout.getLineBottom(i).toFloat() - t)
+        }
+        total = layout.getLineBottom(lines.size - 1).toFloat()
+    } else {
+        // 行高镜像回退：逐行量（同风格下行高一致；Flutter 版逐逻辑行单独 TextPainter 对位）
+        var probe = 0f
+        for (l in lines) {
+            val p = measurer.measure(
+                AnnotatedString(l),
+                TextStyle(fontSize = baseStyle.fontSize, lineHeight = baseStyle.lineHeight, fontFamily = baseStyle.fontFamily, fontWeight = baseStyle.fontWeight),
+                maxLines = 1,
+                softWrap = false,
+            )
+            tops.add(probe)
+            heights.add(p.size.height.toFloat())
+            probe += p.size.height
+        }
+        total = probe
     }
     val ords = quickNoteOrderedOrdinals(seg.spans.listRuns)
     Box(
         Modifier
             .width(28.dp)
-            .height(with(density) { probe.toDp() }),
+            .height(with(density) { total.toDp() }),
     ) {
         for (r in seg.spans.listRuns) {
             val logical = '\n'.let { nl -> seg.spans.plain.substring(0, r.start.coerceIn(0, seg.spans.plain.length)).count { ch -> ch == nl } }
@@ -92,6 +109,7 @@ internal fun ListGutter(seg: NoteTextSeg, state: NoteComposerEditorState, baseSt
                         tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(8.dp),
                     )
+                    SpanListKind.QUOTE -> Unit // 引用行无凹槽图标（正文对齐）
                 }
             }
         }

@@ -75,3 +75,19 @@ native 版已接入 app-debug-bridge 0.5.2（T4.3b3：debugImplementation + `Deb
 - release 面零影响：全部 App 侧改动限 src/debug 变体。
 - 脚本入 toolbox 登记制（`toolbox check`），不散落。
 - 协议契约（端点/JSON/Bearer/501）冻结，与 Flutter 版桥一致。
+
+## 6. 覆盖扩展（2026-11-24）
+
+- **P0 落点能力**：`DebugRouteRegistry` 白名单由 4 扩到 9 路由（增 `update` / `taskQueue` / `recentDeleted` / `attachMigration` / `machine`）。SDK `navigate` 无参契约不变：参数化 `machine/{itemId}` 以哨兵 id 落点，只断言空态与路由模式；真数据路径另走详情页 ⋯「机器态」真实点击链。能力图同步补 5 节点与 9 条出边。
+- **P1 页面内操作**：新增 `search-input-smoke`（首次使用 `set_text`，逐键实时查询 + 清空）、`mcp-panel-smoke`（指南折叠展开 + 复制 adb Toast，不翻转服务开关、不触碰令牌）、`detail-tag-smoke`（TagEditorSheet 打开/取消）、`settings-machine-switch-smoke`（开关翻转 → 详情页真入口 → 机器态 → 复原）。
+- **P2 状态层**：新增 `workspace-tab-smoke` / `vault-smoke` / `add-sheet-smoke` 三例（均为 HomeShell 内部状态，靠 tab / 抽屉 / ＋ 点击而非 `navigate` 落点），另加 `secondary-pages-smoke` 验证 P0 五页直落。
+- **锚点纪律**：搜索输入框 `testTag=search-input`，设置开关 `testTag=settings_switch_<标题>`，MCP 服务开关 `testTag=mcp_service_switch`；三处仅加语义标识，无视觉变更。
+- **待验收**：真机未连接时只做静态门禁（编译 / 单测 / 用例装载 / 原语一致性）；`workspace` / `vault` / `add_sheet` 基线帧尚待采集，采集后给对应用例补 `pixelCompare` 断言。
+
+## 7. SDK 0.5.4 适配（2026-11-24）
+
+- **依赖**：主桥升 `com.appdebugbridge:app-debug-bridge:0.5.4`，compose 扩展保持 `0.5.0`（无 API 变更）；`contractVersion` 仍 `"1"`。升级前须先 `publishToMavenLocal` 发布新 AAR（本机原仅缓存 0.5.2/0.4.9，宿主坐标写 0.5.3/0.5.0 会解析失败）。
+- **`backDispatcherProvider`**：宿主注入 `{ ComponentActivity.onBackPressedDispatcher }`，`back` 由 Compose `BackHandler` / `ModalBottomSheet` 优先消费；替代原手写 `CountDownLatch` + `NavController.popBackStack()` 拦截（该实现不关 BottomSheet，只能靠坐标点遮罩）。`add-sheet-smoke` 随之改回 `back` 关闭。
+- **`paramBuilders`**：`machine/{itemId}` 从哨兵 id 迁到带参 builder，`navigate` 的 `itemId` 去掉 `page` 后原样透传；无参页面继续留在 `builders`，同名带参优先。
+- **布尔硬过滤锚点**：`checked` / `editable` 进入 `ActionContract.LOCATORS`，`tap_node` / `set_text` / `wait_ui` / `ui_contains` 可用 `{"checked":false}` / `{"editable":true}`；Compose collector 0.5.0 把 `ToggleableState` 投影为 `checked`/`toggleState`。`settings-machine-switch` 用 checked 直接断言翻转，`search-input` 用 editable 定位输入框。
+- **编排落定**：`navigate` 经 `/debug/plan` / `/debug/runs` 缺省注入 `expect.expectedNode = page`（直调 `/debug/action` 无此校验）；宿主 `currentNodeProvider` 已注入，落定走强判据。

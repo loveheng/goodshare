@@ -88,6 +88,20 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 
 ## 待归并（inbox）
 
+- [composer-backspace] 现象: 空列表项按退格无反应，子弹标不消失（真机 w1/w2 对照实证） | 根因: backspaceOutdentAt 行属性命中判定用左闭右开 ls<it.end，空项零宽 run(start==end==ls) 恒不命中，退格落 IME 删 
+ 整行并吞；且摘属性不改文本时 reflect 不更新镜像，凹槽残留旧态 | 处置: 谓词统一为闭区间（listRuns/levelRuns 同改）+ reflect 后 ListGutter 以 key(renderTick) 强制重绘 | 回归: ComposerDocSegTest 空项退格摘属性例 (Ref: composer-backspace) (Ref: editor-issue-audit)
+
+- [composer-list] 现象: 列表多行时子弹标自第4行起消失、续项看似退列（真机截图+list-debug日志实证） | 根因: ListGutter 用 TextMeasurer 估算行高与 BasicTextField 实际行距存在逐行累积偏差，圆点上飘进行间空隙；引擎 listRuns 全程正确 | 处置: ListGutter 行几何改用 onTextLayout 真实排版 getLineTop/Bottom 逐行，估算仅作未就绪回退；EditorSegField 挂 textLayout 状态随重排版刷新 | 回归: ComposerDocSegTest 列表续行2例+真机7行列表截图逐行对齐 (Ref: list-gutter-drift) (Ref: editor-issue-audit)
+
+- [编辑器S1显隐] 非编辑行markdown标记泄漏 每段独立BasicTextField的selection.start未聚焦恒为0，revealAt误判光标在段首行 EditorSegField加onFocusChanged焦点态，未聚焦段caret传-1；hiddenMarkerRanges把caret<0视为全隐藏（防coerceIn钳回0） 真机复验：光标在正文行时标题/列表/引用标记全隐藏，列表只剩•字形（.e2e-33.png） (Ref: editor-issue-audit)
+
+- [编辑器工具行不显示] 现象: 键盘展开后底部工具行占位但图标不绘制（uiautomator 语义树缺席+像素条带均一） | 根因: Compose modifier 链 height(48dp) 先钳总高、windowInsetsPadding(ime) 在内扣除，inset>48 时内容区被钳到 0——节点仍占位 | 处置: inset padding 提到 height 之前（padding 在外撑总高，内容落键盘上沿） | 回归: 真机像素采样键盘上沿条带 max 亮度>200（build/e2e/toolbar_fix_strip.png）(Ref: editor-issue-audit) (Ref: editor-issue-audit)
+
+- [composer] 序号标记删除后被复活：软键盘退格删 '2. 乙行' 的标记字符，标记删掉后立即复活，用户永远删不掉；且恢复重插与 IME 光标错位导致后续输入不显示 软键盘退格走 onValueChange（不触发 KeyEvent 按键门 segBackspaceAtStart），删标记字符后行变 plain，命中 ⑤格式退化自动恢复（不限删光场景）→ setLineKind 重插标记 → 无限复活 退化自动恢复加 isBlank 门禁（仅删光场景恢复空列表项，保留设计本意）；行内仍有文字的标记删除不恢复，用户可自由删标记。回归=logcat 退化恢复触发=0 (Ref: debug-bridge-e2e)
+
+- [composer] 选列表在已有行加两个空格：行尾出现 '-   '，多列表笔记持续堆积缩进空行（用户感知为全篇格式错乱） softNewline 列表行软换行插 "
+  " 两空格缩进（续行并入同一项的设计），而 setLineKindAction 对 "  " 续行 parseLine=PLAIN markerEnd=0，替换区为零 → "- "+缩进 原样残留 setLineKindAction 行首缩进并入替换区一并剥除+无变化判定计入缩进（indent==0 才早退）；回归钉子=ComposerDocKindTest 续行缩进三例 (Ref: debug-bridge-e2e)
+
 - [cli-dpr-coordinate] editor-smoke 偶发 FAIL+详情页语义漂移：同一 tap_text 卡片有时开编辑面板有时开详情页，语义 click 与指针行为看似不等价 debug-bridge.sh tap_text/tap_bounds 对语义 bounds 再乘 dpr 3.5——Flutter 期语义树给逻辑坐标，原生契约给物理像素（AI_INTEGRATION §5 禁再乘 dpr）；×3.5 后坐标打飞，歪打在记点什么…输入框上开面板，造成『指针开面板/语义开详情』假象 CLI 物理坐标直用；跨端迁移期凡带坐标换算的脚本必对齐新契约 §5。此前 lessons 的 aar-semantics-vs-pointer 结论作废（是本 bug 假象）：语义句柄与指针点击在卡片上行为一致=开详情 (Ref: cli-dpr-coordinate) (Ref: debug-bridge-e2e)
 
 - [aar-semantics-vs-pointer] 假设 AAR tap_node 语义 click 与 tap_text 指针点击行为等价，改 tap_text 优先语义后 editor-smoke 语义漂移（编辑面板变详情页） Compose 卡片节点：performClick（semantics via）绑定的 onClick 是 onOpenDetail，而指针 tap 落点触发的是编辑面板入口——同一视觉卡片双入口，语义句柄与坐标命中走不同回调 语义等价须逐节点实证，不可框架级默认替换；tap_text=指针口径、语义 click 显式声明。配套规约：AAR 文档口径超前装机版时（wait_ui 未注册/ui_contains 无 label 兜底），框架做 native 优先+客户端兜底双层 (Ref: tap-equivalence) (Ref: debug-bridge-e2e)
@@ -181,3 +195,13 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 【迁移-KV物理键位对账】Flutter shared_preferences 物理键 = 文件名（FlutterSharedPreferences）+ `flutter.` 前缀两段拼合，C5 对账必须以物理键为准——包装层若自带前缀挂载（如 PrefsPort.key()），调用方再传带前缀键名即产 flutter.flutter.* 双前缀脏键（miss 后静默生成新值）；KV 对账=预升级快照 XML 与升级后 reveal 逐值对（T5.2 token 不一致两次实证：先裸键独立文件、后双前缀） (源: native-rewrite T5.2)
 
 【迁移-gson整数收口】Dart `json is! int` 对 JSON 数字 3.5（double）与非数字字符串 "x" 一律拒，但 Gson JsonPrimitive.asInt 对 3.5 静默截断为 3、对 "x" 抛未包装 NumberFormatException（穿透自定义异常契约）——移植 Dart 严格整数判据时必须先 `asString.matches(-?\d+)` 再 asInt 并 try/catch 收敛为领域异常，否则类型错清单会以未预期异常形态逃逸 | 回归: UpdateServiceTest「非法清单一律拒」含浮点 3.5/字符串 x 两向量 (源: native-rewrite T5.1b)
+
+【compose-state重载样式缺口】编辑器「引擎镜像+BasicTextField value 重载」在 IME 提交帧 paint 滞后（引擎/语义树有字、屏上无字、滚动恢复）时，迁 BasicTextField(state=TextFieldState) 重载不是自由出路：foundation 1.7.6 state 重载无 visualTransformation 参数（OutputTransformation 只能改文本不能加 SpanStyle）——行内富文本样式（B/I/高亮/标题字号）在编辑态无法渲染，结构重写前先 javap 核对重载签名（caches/9.3.1/transforms/*/foundation-release-api.jar） | 回归: pending-confirm.md 编辑器 paint 滞后专项交接单（复现序列+排除清单） (源: debug-bridge-e2e 编辑器列表行 paint 滞后)
+
+【composer-span边界透明】buildSpanAnnotatedString 的边界分段只按 runs/levelRuns/codeRuns 切，隐藏标记区间（hiddenMarkerRanges）端点未入边界集——无任何 inline/level/code run 的行只有 [0,len) 一个分段，hidden[行首]=true 时透明占位覆盖整段（症状=引擎/排版层文本正确但画出来全透明，滚动重绘恢复，极似宿主回写缓冲打架）；修复=hidden 端点一并 cuts.add | 回归: paint-probe 探针法（输出串 spanStyles 逐段对拍，透明覆盖范围一眼定位）；复验序列=列表行编辑→勾选→打字即时渲染 (源: debug-bridge-e2e paint 滞后专项)
+
+【composer-软回车按键门】BasicTextField(value+onValueChange) 下软键盘回车=IME 提交 '\n' 文本，不走 onPreviewKeyEvent 按键门——靠 KeyEvent 路由的语义（segEnter/enterWithMarker 续标记）对软键盘全失效（症状=列表行换行不续标记，纯文本插入）；修法=onSegValueChange 识别「纯换行插入」（len+1 + 前后缀对拍）路由 doc.enterOnListLine，非列表行 gate 不接落回原路径；硬件回车被按键门消费不重复触发 | 回归: 真机复验序列=待办行 IME 回车续 `- [ ] `、纯文本行回车仅换行；:core:test enterWithMarker 用例 (源: debug-bridge-e2e)
+
+【android-ime空白顶板】键盘展开后内容区与键盘之间出现大片均匀空带（用户感知为「遮罩盖内容」）——先核 IME 窗口而非改布局：Gboard 窗口 frame 可为全屏且自带空白顶板（dumpsys window: InputMethod frame + mGivenContentInsets），系统上报的 ime inset 含该空白区，App 按上报让位是正确行为（OneNote 口径下视口底边=IME 上沿即正常）；判据=亮度剖面（uniform 带起点==视口底边==IME 上沿三者重合）+ 跨输入法复现性（Gboard/KP2A 均现=系统/输入法侧；仅单输入法现=该输入法面板态）；处置=用户收起输入法工具面板/切输入法，App 零改动 | 回归: pending-confirm 键盘遮罩核实条目（复现序列+剖面法） (源: debug-bridge-e2e)
+
+【compose-ime容器基准】Modifier.imePadding 的 inset 以**窗口底**为基准，与容器自身在窗口内的位置无关——当容器底边高于窗口底（如面板悬在底栏带上沿时），imePadding 会过度上提（差值=底栏带高度），容器内下半区成死带被感知为「遮罩盖内容」；容器不满窗口高时禁用 imePadding，改用 windowInsetsPadding(WindowInsets(bottom = imeInset − hostBottomOffset)) 手动校准，hostBottomOffset=窗口高−容器 boundsInWindow().bottom | 回归: quick-note 面板键盘展开态工具行 bounds 非零 (源: debug-bridge-e2e)

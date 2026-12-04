@@ -1,0 +1,72 @@
+{
+  "name": "workspace-tab-smoke",
+  "desc": "工作区 tab（HomeShell 状态层非路由）：点击切换 → 工作区页锚点 → 截图留档（基线待真机采集后补 pixelCompare）（workspace_S1 基线已采集，补 pixelCompare 断言）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "tap_text",
+      "args": {
+        "text": "工作区"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "新建工作区"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "工作区"
+        }
+      }
+    },
+    {
+      "op": "screenshot",
+      "args": {
+        "out": "workspace_S1.png"
+      }
+    },
+    {
+      "op": "pixelCompare",
+      "args": {
+        "baseline": "workspace_S1"
+      }
+    },
+    {
+      "op": "tap_text",
+      "args": {
+        "text": "全部"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "搜索"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

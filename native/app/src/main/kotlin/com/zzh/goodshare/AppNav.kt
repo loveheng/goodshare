@@ -36,6 +36,7 @@ object Routes {
     const val RECENT_DELETED = "recentDeleted"
     const val ATTACH_MIGRATION = "attachMigration"
     const val SEARCH = "search"
+    const val TEMPLATE_PREVIEW = "templatePreview"
 
     fun detail(itemId: String): String = "detail/$itemId"
     fun machine(itemId: String): String = "machine/$itemId"
@@ -85,6 +86,9 @@ fun GoodshareNavHost(navController: NavHostController) {
         }
         composable(Routes.ATTACH_MIGRATION) {
             com.zzh.goodshare.ui.capture.AttachMigrationPage(onExit = { navController.popBackStack() })
+        }
+        composable(Routes.TEMPLATE_PREVIEW) {
+            com.zzh.goodshare.ui.pages.TemplatePreviewPage(onExit = { navController.popBackStack() })
         }
     }
 }

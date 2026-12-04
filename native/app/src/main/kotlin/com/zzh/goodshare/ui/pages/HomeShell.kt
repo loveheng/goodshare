@@ -63,6 +63,8 @@ fun HomeShell(onNavigate: (String) -> Unit) {
     var vaultOnly by rememberSaveable { mutableStateOf(false) }
     // 选择模式让位矩阵（card-batch-selection §2.1）：T4.3b2 续作，本节点恒 false 装配锚
     var selectionMode by rememberSaveable { mutableStateOf(false) }
+    // 速记展开态（2026-11-26 拍板）：面板展开=真全屏，底部三 tab 隐藏
+    var quickNoteExpanded by rememberSaveable { mutableStateOf(false) }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val stateHolder = rememberSaveableStateHolder()
     val scope = rememberCoroutineScope()
@@ -113,11 +115,14 @@ fun HomeShell(onNavigate: (String) -> Unit) {
                 // 速记条显示矩阵：仅「全部」tab、非选择模式、非保险箱视图；
                 // 全尺寸覆盖 + 组件内部 Align bottom（unbounded flex 陷阱由显式布局规避）
                 if (index == 0 && !selectionMode && !vaultOnly) {
-                    QuickNoteBar(Modifier.fillMaxSize())
+                    QuickNoteBar(
+                        modifier = Modifier.fillMaxSize(),
+                        onExpandedChanged = { quickNoteExpanded = it },
+                    )
                 }
             }
-            // 底栏隐藏矩阵：vaultOnly（安全域沉浸 2026-10-05 拍板）/选择模式
-            if (!selectionMode && !vaultOnly) {
+            // 底栏隐藏矩阵：vaultOnly（安全域沉浸 2026-10-05 拍板）/选择模式/速记展开态（真全屏）
+            if (!selectionMode && !vaultOnly && !quickNoteExpanded) {
                 val itemColors = goodshareNavigationBarItemColors()
                 val labelStyle = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.W500)
                 // 基线物理口径修正（2026-11-23）：基线帧底=2716=nav bar 区上沿，底栏让位 84px

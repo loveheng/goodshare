@@ -1,0 +1,91 @@
+{
+  "name": "search-input-smoke",
+  "desc": "搜索页输入链路：editable:true 硬过滤锚点 + set_text 即时查询 → 结果卡片 → 清空回空态（0.5.4 布尔锚点）",
+  "steps": [
+    {
+      "op": "restart",
+      "args": {}
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "home"
+      }
+    },
+    {
+      "op": "navigate",
+      "args": {
+        "page": "search"
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "输入关键词搜索"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "set_text",
+        "json": {
+          "editable": true,
+          "value": "T5.2"
+        }
+      }
+    },
+    {
+      "op": "sleep_ms",
+      "args": {
+        "ms": 1200
+      }
+    },
+    {
+      "op": "uiNotContains",
+      "args": {
+        "anchor": {
+          "text": "输入关键词搜索"
+        }
+      }
+    },
+    {
+      "op": "uiContains",
+      "args": {
+        "anchor": {
+          "text": "升级链种子丙"
+        }
+      }
+    },
+    {
+      "op": "action",
+      "args": {
+        "name": "set_text",
+        "json": {
+          "editable": true,
+          "value": ""
+        }
+      }
+    },
+    {
+      "op": "wait_ui",
+      "args": {
+        "anchor": {
+          "text": "输入关键词搜索"
+        },
+        "timeout": 8
+      }
+    },
+    {
+      "op": "back"
+    },
+    {
+      "op": "routeEquals",
+      "args": {
+        "route": "home"
+      }
+    }
+  ]
+}

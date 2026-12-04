@@ -74,7 +74,8 @@ class ComposerDocTest {
         val op = doc.opLog.filterIsInstance<StructureOp>().single()
         assertEquals(seg.id, op.segId)
         assertEquals("toggleTodo", op.kind)
-        assertEquals("- [x] 买菜", seg.spans.plain)
+        assertEquals("买菜", seg.spans.plain, "plain 零标记")
+        assertTrue(seg.spans.listRuns.first().done, "勾选状态在行属性")
     }
 
     @Test

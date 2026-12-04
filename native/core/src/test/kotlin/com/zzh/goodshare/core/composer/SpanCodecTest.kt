@@ -37,8 +37,7 @@ class SpanCodecTest {
         val target = seedTextTruth("开头\n")
         val frag = seedTextTruth("- 甲\n- [ ] 乙")
         insertSeededSpans(target, frag, target.plain.length)
-        assertEquals("开头\n- 甲\n- [ ] 乙", target.plain)
-        deriveLineRuns(target)
+        assertEquals("开头\n甲\n乙", target.plain, "行属性真相：plain 零标记")
         assertEquals(2, target.listRuns.size)
         assertEquals(SpanListKind.BULLET, target.listRuns[0].kind)
         assertEquals(SpanListKind.TODO, target.listRuns[1].kind)
@@ -71,13 +70,13 @@ class SpanCodecTest {
         val s = seedTextTruth("- 甲\n  续\n- 乙\n")
         assertEquals(2, s.listRuns.size, "续行不新建 run")
         assertEquals(SpanListKind.BULLET, s.listRuns[0].kind)
-        assertEquals(7, s.listRuns[0].end, "bullet end 吞入续行行尾")
-        assertEquals(8, s.listRuns[1].start, "第二项独立成 run")
+        assertEquals(5, s.listRuns[0].end, "bullet end 吞入续行行尾（plain 零标记）")
+        assertEquals(6, s.listRuns[1].start, "第二项独立成 run")
     }
 
     @Test
     fun `seed后plain剥行内保留线级`() {
-        assertEquals("- 甲\n# 乙", seedTextTruth("- **甲**\n# 乙").plain)
+        assertEquals("甲\n乙", seedTextTruth("- **甲**\n# 乙").plain, "行属性真相：plain 零标记")
     }
 
     @Test

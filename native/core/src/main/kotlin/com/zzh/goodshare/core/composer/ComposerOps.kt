@@ -9,6 +9,9 @@ data class EditOutcome(
     val undoRedoChanged: Boolean = false,
     val textEdited: Boolean = false,
     val clearActiveMarks: Boolean = false,
+    /** 焦点段已在屏内（如空项出列拆出的尾段）：宿主 focusSeg 不得触发滚动——
+     *  默认的 requestScrollToItem 会把该段顶到视口首位，整页内容被滚出屏幕。 */
+    val noScroll: Boolean = false,
     /** 已被引擎从序列移除、待宿主帧尾释放 UI 态的段（合并/媒体移除产生的孤立文本段）。 */
     val removedSegs: List<NoteSeg> = emptyList(),
 ) {
@@ -19,6 +22,7 @@ data class EditOutcome(
         undoRedoChanged = undoRedoChanged || o.undoRedoChanged,
         textEdited = textEdited || o.textEdited,
         clearActiveMarks = clearActiveMarks || o.clearActiveMarks,
+        noScroll = noScroll || o.noScroll,
         removedSegs = removedSegs + o.removedSegs,
     )
 }

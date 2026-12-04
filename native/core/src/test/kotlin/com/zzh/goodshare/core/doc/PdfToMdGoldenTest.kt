@@ -3,6 +3,7 @@ package com.zzh.goodshare.core.doc
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 
 /** PDF 文本提取对拍（T2.6，方案 B 同源通道）：golden = Dart 侧 PdfNormalizer（pdfrx→pdfium 真提取）
@@ -18,6 +19,7 @@ class PdfToMdGoldenTest {
 
     @Test
     fun `PDF 提取与 Dart 侧 golden 逐字段一致`() {
+        assumeTrue(PdfiumNative.isAvailable(), "libpdfium.so 不可得，跳过真提取 golden 对拍")
         val n = PdfNormalizer()
         val result = n.normalizePath(resource("sample.pdf"))
         val golden = java.io.File(resource("expected.json")).readText()
@@ -41,6 +43,7 @@ class PdfToMdGoldenTest {
 
     @Test
     fun `无文本层 PDF 与不存在文件走 note 降级`() {
+        assumeTrue(PdfiumNative.isAvailable(), "libpdfium.so 不可得，跳过 PDF 打开路径降级测试")
         val n = PdfNormalizer()
         // 不存在的路径：loadDocument 返回 null → 无文本层 note（Dart openFile 抛错路径不同源——
         // 端口 fail-closed 收敛为同一 note 语义，正常面由 golden 钉住）
