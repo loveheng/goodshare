@@ -64,16 +64,13 @@ fun NoteComposerEditorState.applyBlockKind(kind: BlockKind) {
 /** 外部意图收盘（打字/拖动滚动/动作行/切后台——统一入口）。 */
 fun NoteComposerEditorState.closeFormatPanel() {
     if (panelOpen) {
-        android.util.Log.d("format-panel", "closeFormatPanel caller=\n" + Throwable().stackTrace.take(3).joinToString("|"))
         panelOpen = false
     }
 }
 
 fun NoteComposerEditorState.undo() {
-    android.util.Log.d("format-panel", "undo tap stateCanUndo=$canUndo docCanUndo=${doc.canUndo}")
     doc.undo()
     val out = doc.consumeOutcome()
-    android.util.Log.d("format-panel", "undo after docCanUndo=${doc.canUndo} segs=" + doc.segs.filterIsInstance<NoteTextSeg>().joinToString("§") { it.spans.plain })
     reflect(out)
 }
 

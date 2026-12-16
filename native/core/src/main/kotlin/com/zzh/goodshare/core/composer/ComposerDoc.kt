@@ -30,9 +30,6 @@ class ComposerDoc(initialRows: List<List<String>>, internal val now: () -> Long 
     /** 草稿行快照缓存（P2 性能防线）：文字连击只重序列化变更段，未动段复用。 */
     internal val segRowsCache = HashMap<NoteSeg, List<String>>()
 
-    /** 空项退列防误退 latch（中困惑 #C）：按 (段 id, 行首) 作用域隔离防跨段误触。 */
-    internal var armedEmptyExit: Pair<String, Int>? = null
-
     init {
         rebuildSegs(initialRows)
         ensureTrailingText()

@@ -31,25 +31,16 @@ fun ComposerDoc.softNewline(seg: NoteTextSeg, v: TextValue) {
 }
 
 /** 回车落在列表行：不拆段，就地起新项 / �项退出列表。返回键盘结果给宿主。
- *  行属性真相：回车=插 \n + 属性接续（新行继承同 kind；空项退出摘属性）。 */
+ *  行属性真相：回车=插 \n + 属性接续（新行继承同 kind；空项续空项——Keep 口径）。 */
 fun ComposerDoc.enterOnListLine(seg: NoteTextSeg, v: TextValue): KeyGateResult {
     if (v.composingActive) return KeyGateResult.IGNORED
     if (!v.selectionCollapsed) return KeyGateResult.IGNORED
     val caret = v.selExtent
     // 非列表行放行拆段（applyTextEdit splitLines）——否则纯文本行回车被吞、段不物化
     if (!isListLineAt(seg, caret)) return KeyGateResult.IGNORED
-    // 中困惑 #C 防误退：空列表项首次回车吞键保留列表，需再按一次才退列；
-    // 新建空项（latch 已武装）维持「再按即退」自然双击离开手势。
-    val emptyStart = emptyItemLineStartAt(seg.spans, caret)
-    if (emptyStart != null && armedEmptyExit != (seg.id to emptyStart)) {
-        armedEmptyExit = seg.id to emptyStart
-        return KeyGateResult.HANDLED // 吞键：文本不变，列表保留
-    }
     beginStructuralStep(asTextEdit = true)
     val r = enterWithAttrs(seg.spans, caret)
     recordOp(StructureOp(seg.id, "listEnter"))
-    val empty = emptyItemLineStartAt(seg.spans, r.caret)
-    armedEmptyExit = if (empty == null) null else seg.id to empty
     // 焦点回传必须带：reflect 换镜像值后无人重申焦点则 IME 连接断开收起（真机实证）
     mergePending(
         EditOutcome(
@@ -72,33 +63,84 @@ fun ComposerDoc.backspaceOutdentAt(seg: NoteTextSeg, caret: Int): Boolean {
         seg.spans.levelRuns.any { it.start <= ls && ls <= it.end }
     if (!hasAttr) return false // 非属性行行首
     beginStructuralStep(asTextEdit = true)
-    clearLineAttrs(seg.spans, ls, le)
-    // 空项出列：行体为空且上方有内容 → 拆为独立空段——留在原段会被其他列表行的
-    // 凹槽（28dp）顶住，光标到不了行最左侧（真机 2026-11-29 用户报障「不能到行最左侧」）。
-    // 拆分点取 ls-1（上一行的 \n 归上段），出列空行独立成段、无列表属性、光标落行首。
-    if (ls == le && ls > 0) {
-        val (l, r0) = splitQuickNoteSpansAt(seg.spans, ls - 1)
-        val (_, r) = splitQuickNoteSpansAt(r0, 1) // 丢弃分隔 \n 本体（同 materializeNewlines 口径）
-        seg.spans = l
-        val tail = NoteTextSeg().also { it.spans = r }
-        val idx = segs.indexOf(seg)
-        segs.add(idx + 1, tail)
-        recordOp(StructureOp(seg.id, "backspaceOutdentSplit"))
-        mergePending(
-            EditOutcome(
-                focusSegId = tail.id,
-                focusCaret = 0,
-                needsRebuild = true,
-                clearActiveMarks = true,
-                noScroll = true,
-            ),
-        )
+    if (ls > 0 && le - ls == 0) {
+        // 逃生舱（2026-12-08 拍板）：列表内已无任何非空项 → 整表解除回正文（文本不变），
+        // 避免「空项回车续空项 + 空项退格并上一项」把用户困在全空列表里。
+        val listHasContent = seg.spans.listRuns.any {
+            it.kind != SpanListKind.QUOTE &&
+                seg.spans.plain.substring(it.start, it.end.coerceAtMost(seg.spans.plain.length)).isNotBlank()
+        }
+        if (!listHasContent) {
+            for (l in lineRanges(seg.spans.plain)) clearLineAttrs(seg.spans, l.start, l.end)
+            seg.spans.selBase = ls
+            seg.spans.selExtent = ls
+            recordOp(StructureOp(seg.id, "emptyListDissolve"))
+            mergePending(
+                EditOutcome(
+                    focusSegId = seg.id,
+                    focusCaret = ls,
+                    clearActiveMarks = true,
+                ),
+            )
+            return true
+        }
+        // 空项就地出列（2026-12-15 拍板，取代 2026-12-08「并入上一项」Keep 口径）：
+        // 摘本行零宽属性——并入会把光标甩到上一项末尾，人仍在列表项中永远出不了列
+        // （用户实录）。凹槽仍在 → 落入下方共享分拆机剥离为独立正文段（渲染 x=0 行首）。
+        clearLineAttrs(seg.spans, ls, le)
+    } else {
+        clearLineAttrs(seg.spans, ls, le)
+    }
+    val gutterRemains = seg.spans.listRuns.isNotEmpty() || seg.spans.levelRuns.isNotEmpty()
+    if (!gutterRemains) {
+        // 段内已无其他列表行 → 无凹槽，就地回正文
+        seg.spans.selBase = ls
+        seg.spans.selExtent = ls
+        recordOp(StructureOp(seg.id, "backspaceOutdent"))
+        mergePending(EditOutcome(clearActiveMarks = true))
         return true
     }
-    seg.spans.selBase = ls
-    seg.spans.selExtent = ls
-    recordOp(StructureOp(seg.id, "backspaceOutdent"))
-    mergePending(EditOutcome(clearActiveMarks = true))
+    // 凹槽保持 → 本行剥离为独立正文段（A=上方行 / B=本行 / C=下方行，分隔 \n 归 A/B，
+    // 段尾空行不可见）：留在原段会被凹槽顶在列表缩进位，光标/文字回不到行首
+    // （真机 2026-11-29、模拟器+真机 2026-12-07 用户报障）。
+    val lineLen = le - ls
+    var body = seg.spans
+    var headSeg: NoteTextSeg? = null
+    if (ls > 0) {
+        // 空项（lineLen==0）：分段点取 ls-1，分隔 \n 本体整个丢弃（同 materializeNewlines
+        // 口径），原段不带尾随空行；非空行：分段点取 ls，分隔 \n 归本段（段尾空行不可见）
+        val splitAt = if (lineLen == 0) ls - 1 else ls
+        val (l, r) = splitQuickNoteSpansAt(body, splitAt)
+        seg.spans = l
+        headSeg = seg
+        body = if (lineLen == 0) {
+            val (_, r2) = splitQuickNoteSpansAt(r, 1)
+            r2
+        } else r
+    }
+    val bodySeg: NoteTextSeg
+    var cSeg: NoteTextSeg? = null
+    if (lineLen < body.plain.length && body.plain[lineLen] == '\n') {
+        val (b, c) = splitQuickNoteSpansAt(body, lineLen + 1)
+        body = b
+        if (c.plain.isNotEmpty()) cSeg = NoteTextSeg().also { it.spans = c }
+    }
+    bodySeg = if (ls > 0) NoteTextSeg().also { it.spans = body } else seg.also { it.spans = body }
+    bodySeg.spans.selBase = 0
+    bodySeg.spans.selExtent = 0
+    val idx = segs.indexOf(headSeg ?: seg)
+    segs.add(idx + 1, bodySeg)
+    cSeg?.let { segs.add(idx + 2, it) }
+    recordOp(StructureOp(bodySeg.id, "backspaceOutdentSplit"))
+    mergePending(
+        EditOutcome(
+            focusSegId = bodySeg.id,
+            focusCaret = 0,
+            needsRebuild = true,
+            clearActiveMarks = true,
+            noScroll = true,
+        ),
+    )
     return true
 }
 

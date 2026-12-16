@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Lock
@@ -27,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.zzh.goodshare.Routes
 import com.zzh.goodshare.core.action.DeleteItemCommand
@@ -62,6 +64,7 @@ internal fun DetailOverflowSheet(
     onShareInspiration: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var showWorkspaceDialog by remember { mutableStateOf(false) }
     val machineMode = remember { PrefsPort.getBoolean("machine_mode_enabled") ?: false } // 默认关——普通人无入口
 
@@ -84,6 +87,13 @@ internal fun DetailOverflowSheet(
             ),
         )
         add(OverflowItem(Icons.Outlined.Workspaces, "工作区", onClick = { showWorkspaceDialog = true }))
+        add(
+            OverflowItem(
+                Icons.Outlined.ContentCopy,
+                "复制全文",
+                onClick = { copyFullText(context, com.zzh.goodshare.core.markdown.RichTextNative.markdownToPlain(item.bodyText)) },
+            ),
+        )
         // 重新处理：仅 image/url/chatlog 三类型收录（音/视频走专用「转写」入口、便签/文档收录即死项）
         if (item.itemType in REPROCESS_TYPES) {
             add(
@@ -171,6 +181,12 @@ internal fun DetailOverflowSheet(
             onDismiss = { showWorkspaceDialog = false },
         )
     }
+}
+
+/** 复制（纯文本口径：调用方负责剥壳，与分享 PDF 同源）；统一剪贴板出口带保险箱敏感标记。 */
+internal fun copyFullText(context: android.content.Context, text: String, toast: String = "已复制全文") {
+    com.zzh.goodshare.wiring.VaultSecureGate.copyText(context, text)
+    ToastManager.show(toast)
 }
 
 /** 重新处理收录类型（条件规则对位：image/url/chatlog 三类型）。 */

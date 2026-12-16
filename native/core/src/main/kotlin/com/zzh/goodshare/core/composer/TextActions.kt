@@ -101,8 +101,9 @@ internal fun clearLineAttrs(spans: QuickNoteSpans, ls: Int, le: Int) {
 
 /** 回车·行属性版（替代旧 enterWithMarker）：在 [caret] 处插 `\n`。
  *  - caret 行有列表属性（BULLET/TODO/ORDERED）：
- *    - 行体（caret 前）为空 → 退出列表：摘该行属性，新行回正文；
- *    - 行体非空 → 行 1 保留属性，新行继承同 kind（done=false）；
+ *    - 行体（caret 前）非空 → 行 1 保留属性，新行继承同 kind（done=false）；
+ *    - 行体空（空项）→ Keep 口径（2026-12-08 拍板）：续空项不退出——原零宽 run 原位
+ *      锚旧行，新行补同 kind 零宽 run（done=false）；退出列表唯一路径=行首退格出列。
  *  - 其他行（正文/标题/引用）：只插 `\n`（标题档位止于本行——随动机器重 snap）。
  *  runs 原地更新（adjust 随动 + 属性接续修补）。返回新文本与光标。 */
 fun enterWithAttrs(s: QuickNoteSpans, caret: Int): TextActionResult {
@@ -138,7 +139,12 @@ fun enterWithAttrs(s: QuickNoteSpans, caret: Int): TextActionResult {
                 // caret 在行首且行有内容：属性随内容行下移
                 newRuns.add(SpanListRun(caret + 1, r.end + 1, r.kind, r.done))
             }
-            // 其余 = 零宽空项 run 且行体空 → 退出列表：整 run 丢弃
+            else -> {
+                // 零宽空项 run 且行体空 → Keep 口径（2026-12-08 拍板）：续空项不退出。
+                // 原零宽 run 原位（插入点=旧行首锚）保旧行，新行补同 kind 零宽 run。
+                newRuns.add(r)
+                newRuns.add(SpanListRun(caret + 1, caret + 1, r.kind, false))
+            }
         }
     }
     s.listRuns = newRuns

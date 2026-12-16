@@ -149,7 +149,12 @@ fun QuickNoteBar(
                 // 点按展开；展开态手势整体交还内部（编辑器 T4.11）
                 .then(
                     if (t > 0.999f) {
-                        Modifier
+                        // 展开态面板容器挂 no-op 点击消费：容器自身无 clickable，顶栏空白/
+                        // 编辑器空白区的点击会穿透到下层主页（搜索框/卡片，2026-12-15 用户
+                        // 实录：点编辑区最上部穿透到搜索）。子件（文本框/按钮）先命中不受影响。
+                        Modifier.pointerInput(Unit) {
+                            detectTapGestures { }
+                        }
                     } else {
                         Modifier
                             .pointerInput(Unit) {

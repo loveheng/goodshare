@@ -15,8 +15,8 @@ internal fun toTextValue(v: TextFieldValue) = TextValue(
     composingEnd = v.composition?.end ?: -1,
 )
 
-/** 回车门：Shift+Enter 块内软换行；无修饰回车=列表行就地起新项/空项退列，非列表行
- *  返回 null 放行拆段（applyTextEdit splitLines）。 */
+/** 回车门：Shift+Enter 块内软换行；无修饰回车=列表行就地起新项（空项续空项——Keep
+ *  口径 2026-12-08 拍板），非列表行返回 null 放行拆段（applyTextEdit splitLines）。 */
 fun NoteComposerEditorState.segEnter(seg: NoteTextSeg, shift: Boolean): KeyGateResult? {
     val v = segValues[seg.id] ?: mirrorOf(seg)
     if (shift) {

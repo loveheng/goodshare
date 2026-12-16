@@ -34,26 +34,29 @@ class TextActionsTest {
     }
 
     @Test
-    fun `空列表项回车退出列表`() {
+    fun `空列表项回车续空项_Keep口径`() {
+        // 2026-12-08 拍板（对标 Google Keep）：空项回车续空项不退出；退出唯一路径=行首退格。
         val s = seedTextTruth("- \n- 乙")
-        enterWithAttrs(s, 0) // 空项行体空 → 退出：仅摘空项行属性，行 2 列表保留
-        assertEquals("\n\n- 乙", serializeTextTruthSpans(s))
-        assertTrue(s.listRuns.none { it.start == 0 }, "行 1 属性已摘")
-        assertTrue(s.listRuns.any { it.start == 2 && it.kind == SpanListKind.BULLET }, "行 2 列表保留")
+        enterWithAttrs(s, 0) // 空项行体空 → 原空项保留 + 新行续同 kind 空项
+        assertEquals("- \n- \n- 乙", serializeTextTruthSpans(s))
+        assertTrue(s.listRuns.any { it.start == 0 && it.end == 0 }, "行 1 空项保留")
+        assertTrue(s.listRuns.any { it.start == 1 && it.end == 1 }, "行 2 新空项")
+        assertTrue(s.listRuns.any { it.start == 2 && it.kind == SpanListKind.BULLET }, "行 3 列表保留")
     }
 
     @Test
-    fun `续空项后回车退出列表_真机回归钉`() {
-        // 真机复现路径（2026-11-28）："- 甲" 回车建空项（零宽 run），再次回车必须退出。
-        // 旧缺陷：enterWithAttrs 在 adjust 重锚后按旧 caret 找 run → 落空 → 纯插 \n 永不退出。
+    fun `续空项后回车再续空项_Keep口径`() {
+        // 2026-12-08 拍板（对标 Google Keep）：连续回车连续建空项，不再退出。
+        // 旧契约（再按即退）被 Keep 口径取代；退出路径=行首退格出列（backspaceOutdentAt）。
         val s = seedTextTruth("- 甲")
         enterWithAttrs(s, s.plain.length) // 建空项
         assertTrue(s.listRuns.any { it.start == s.plain.length && it.kind == SpanListKind.BULLET }, "空项零宽 run 已建")
-        enterWithAttrs(s, s.plain.length) // 空项回车 → 退出（仅摘空项行属性，行 1 列表保留）
+        enterWithAttrs(s, s.plain.length) // 空项回车 → 续空项
         assertEquals("甲\n\n", s.plain)
-        assertTrue(s.listRuns.none { it.start == 2 && it.end == 2 }, "空项属性已摘")
         assertTrue(s.listRuns.any { it.start == 0 && it.kind == SpanListKind.BULLET }, "行 1 列表保留")
-        assertEquals("- 甲\n\n", serializeTextTruthSpans(s))
+        assertTrue(s.listRuns.any { it.start == 2 && it.end == 2 }, "旧行空项保留")
+        assertTrue(s.listRuns.any { it.start == 3 && it.end == 3 }, "新行空项已续")
+        assertEquals("- 甲\n- \n- ", serializeTextTruthSpans(s))
     }
 
     @Test

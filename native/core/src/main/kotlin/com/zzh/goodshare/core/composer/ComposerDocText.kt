@@ -46,13 +46,11 @@ internal fun emptyItemLineStartAt(spans: QuickNoteSpans, caret: Int): Int? {
     }
 }
 
-/** 应用回车（行属性版）：插 \n + 属性接续（续项继承/空项退出）。 */
+/** 应用回车（行属性版）：插 \n + 属性接续（续项/空项续空项——Keep 口径）。 */
 internal fun ComposerDoc.commitEnter(seg: NoteTextSeg, r: TextActionResult) {
     seg.spans.plain = r.text
     seg.spans.selBase = r.caret
     seg.spans.selExtent = r.caret
-    val empty = emptyItemLineStartAt(seg.spans, r.caret)
-    armedEmptyExit = if (empty == null) null else seg.id to empty
 }
 
 /** 文字变更点：UI 把控制器最新值交来，引擎算 plan、改 spans、按需拆/合段，结果累积进
@@ -66,28 +64,11 @@ fun ComposerDoc.applyTextEdit(
     // 路径分流判据（纯函数，表驱动单测钉住）：软键盘无 shift 语义、粘贴无按键事件，
     // 行级动作只能从文本变更侧判据，物理无修饰回车同路收敛。四条入口在此合一。
     val plan = planTextEdit(oldPlain, next.text, next.composingActive) { at -> isListLineAt(seg, at) }
-    // 非列表回车（打字/拆段）使空项退列 latch 失效；列表回车需在分支内自行维护。
-    if (plan.kind != TextEditKind.LIST_ENTER) armedEmptyExit = null
     when (plan.kind) {
         TextEditKind.LIST_ENTER -> {
             beginStructuralStep(asTextEdit = true)
-            // 中困惑 #C 防误退（软键盘主路）：空项首次回车吞 \n 保留列表，再按才退列。
-            // 行属性真相：空项 = \n 恰在行首（行体空）+ 零宽列表 run 锚定行首。
-            val lineStart1 = lineStartAt(oldPlain, plan.start)
-            val emptyNow = plan.start == lineStart1 &&
-                seg.spans.listRuns.any {
-                    it.start <= plan.start && plan.start <= it.end && it.kind != SpanListKind.QUOTE
-                }
-            if (emptyNow && armedEmptyExit != (seg.id to plan.start)) {
-                armedEmptyExit = seg.id to plan.start
-                recordOp(StructureOp(seg.id, "listEnterEmptyHold"))
-                mergePending(EditOutcome(textEdited = true))
-                return
-            }
             val r = enterWithAttrs(seg.spans, plan.start)
             recordOp(StructureOp(seg.id, "listEnter"))
-            val empty = emptyItemLineStartAt(seg.spans, r.caret)
-            armedEmptyExit = if (empty == null) null else seg.id to empty
             // 段内文本变更不触发结构重建（needsRebuild 会令 rebuildTick++ → UI 层
             // key(rebuildTick) 销毁重建整个作曲器子树 → 焦点丢失 IME 收起——真机实证）。
             // 焦点回传必须带：reflect 换镜像值后无人重申焦点则 IME 连接断开收起。
@@ -195,4 +176,29 @@ internal fun extendListContinuations(spans: QuickNoteSpans) {
         }
     }
     spans.listRuns = out
+}
+
+/** IME 退格意图判定（2026-12-15 系统性收口）：软键盘 DEL 不发按键事件，以「删掉空列表项
+ *  前导 \n」的文本变更到达 applyTextEdit（真机 cta-debug 实录）。单字符删 \n + 被删点后
+ *  一行为带零宽列表 run 的空项 = 空项退格意图，返回出列落点（=空项行首，宿主据此改道
+ *  backspaceOutdentAt）；null=非空项退格，走普通文本路径。⚠ 刻意不依赖前置光标：Gboard
+ *  会在 DEL 前插入它自己的光标同步事件（真机实录 18:47:56 前提被重置致路由失守），
+ *  纯文本+run 事实才可预期。 */
+fun ComposerDoc.imeBackspaceOutdentCaret(
+    seg: NoteTextSeg,
+    oldPlain: String,
+    next: TextValue,
+): Int? {
+    if (next.composingActive) return null
+    if (next.text.length != oldPlain.length - 1) return null
+    val d = (0..oldPlain.length).firstOrNull { p ->
+        p == next.text.length || next.text[p] != oldPlain[p]
+    } ?: oldPlain.length
+    if (oldPlain.getOrNull(d) != '\n') return null
+    val itemStart = d + 1
+    return if (seg.spans.listRuns.any { it.start == itemStart && it.end == itemStart && it.kind != SpanListKind.QUOTE }) {
+        itemStart
+    } else {
+        null
+    }
 }

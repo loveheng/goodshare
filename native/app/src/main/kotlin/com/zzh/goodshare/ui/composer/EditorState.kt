@@ -85,9 +85,35 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
         // enterOnListLine（enterWithMarker：续同类型标记/空项出列/标记区只换行）；
         // 非列表行 gate 不接，落回原 applyTextEdit 路径（粘贴多行不受影响）。
         val oldPlain = seg.spans.plain
+        // IME 退格路由（2026-12-15 系统性收口）：软键盘 DEL 不发按键事件，以文本变更到达——
+        // 意图判定收口在引擎 imeBackspaceOutdentCaret（纯文本+run 事实，不依赖前置光标），
+        // 命中改道 backspaceOutdentAt（与物理键盘按键门共享同一退格决策源：出列/整表解除/
+        // 并回全在该函数）；未命中落回普通路径。
+        if (new.composition == null && new.selection.start == new.selection.end) {
+            val outdentCaret = doc.imeBackspaceOutdentCaret(
+                seg,
+                oldPlain,
+                TextValue(
+                    text = new.text,
+                    selBase = new.selection.start,
+                    selExtent = new.selection.end,
+                    composingStart = -1,
+                    composingEnd = -1,
+                ),
+            )
+            if (outdentCaret != null && doc.backspaceOutdentAt(seg, outdentCaret)) {
+                reflect(doc.consumeOutcome(), textEdited = true)
+                return
+            }
+        }
         if (new.text.length == oldPlain.length + 1) {
-            val p = new.selection.end - 1
-            if (p in 0..oldPlain.length && new.text[p] == '\n' &&
+            // 插入点取文本 diff（2026-12-15 系统性收口）：Gboard 内部光标会漂移，selection
+            // 不可信——纯换行插入的锚点必须由文本 diff 推出（与退格路由同源同原则）。
+            // ⚠ 以旧文本长度为界找首个失配位（行尾插入时失配位=旧文末尾，非 new.text.length）。
+            val p = (0..oldPlain.length).firstOrNull { q ->
+                q == oldPlain.length || new.text[q] != oldPlain[q]
+            } ?: oldPlain.length
+            if (p in 0..oldPlain.length && new.text.getOrNull(p) == '\n' &&
                 new.text.startsWith(oldPlain.substring(0, p)) &&
                 new.text.endsWith(oldPlain.substring(p))
             ) {
@@ -103,8 +129,9 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
         }
         // ⑤ 格式退化自动恢复已移除（2026-11-26 用户两次实测）：IME 删除路径下恢复会把
         // 标记复活——软键盘退格不走按键门（segBackspaceAtStart 只拦 KeyEvent），删标记
-        // 字符 → 行变 plain → 恢复重插 → 无限复活「退不出来」。空列表项的保留已由既有
-        // 手势覆盖：空项退列（空项双回车）+ 行首退格出列（backspaceOutdentAt）。
+        //  字符 → 行变 plain → 恢复重插 → 无限复活「退不出来」。空列表项的保留已由既有
+        //  手势覆盖：空项退格就地出列 + 行首退格出列（backspaceOutdentAt，2026-12-15 拍板
+        //  取代「并入上一项」口径：空项回车续空项，退出唯一路径=退格）。
         doc.applyTextEdit(
             seg,
             TextValue(
@@ -135,9 +162,11 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
         }
     }
 
-    /** UI 可观测段序列快照：reflect 后刷新（doc.segs 非观测态，此处是宿主 LazyColumn
-     *  增量 diff 的唯一数据源——撤销/装载/拆段后按 item key granular 更新，无整树闪烁）。 */
-    var segsView by mutableStateOf<List<NoteSeg>>(emptyList())
+    /** UI 可观测段序列快照：构造即播种，宿主首次组合即可渲染（LazyColumn 数据源），
+     *  之后 reflect 刷新（doc.segs 非观测态，按 item key granular 更新无整树闪烁）。
+     *  初值不可为空——构造后未显式 loadRows 的宿主（测试空壳、详情页首次进编辑态）
+     *  若引用空快照，列表会渲染出 0 项且无法滚动。 */
+    var segsView by mutableStateOf<List<NoteSeg>>(doc.segs.toList())
         internal set
 
     /** 渲染代数：每次 reflect 递增。EditorSegField 读它强制 BasicTextField 重算
@@ -150,14 +179,6 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
      *  （经 segId 定位）、帧尾释放被移段、落盘/保存回调。 */
     fun reflect(out: EditOutcome?, textEdited: Boolean = false) {
         if (out == null) return
-        // 临时诊断（拆段后新行远距报障，2026-11-29）：段结构 dump
-        android.util.Log.d(
-            "list-debug",
-            "n=${doc.segs.size} " + doc.segs.filterIsInstance<NoteTextSeg>().mapIndexed { i, s ->
-                "[${i}]${s.spans.plain.replace("\n", "⏎")}R" +
-                    s.spans.listRuns.joinToString(",") { "(${it.start},${it.end},${it.kind})" }
-            }.joinToString(" "),
-        )
         if (out.clearActiveMarks) activeMarks = emptySet()
         canUndo = doc.canUndo
         canRedo = doc.canRedo
@@ -165,13 +186,18 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
         renderTick++
         // UI 可观测段序列快照：LazyColumn 按 item key 增量 diff（替代整树销毁重建）
         segsView = doc.segs.toList()
-        // 镜像全量重刷：结构变更/撤销重建后段对象全新（id 重编），旧 id 值态清掉
+        // 镜像全量重刷：结构变更/撤销重建后段对象全新（id 重编），旧 id 值态清掉。
+        // 选区也纳入重刷条件（2026-12-15 系统性修复）：出列/回车等引擎程序化移光标后
+        // 文本未变，若只按文本差异跳过回写，Compose 不会向 IME 推 updateSelection——
+        // Gboard 内部光标与引擎失同步，后续 DEL 落在它以为的位置上（不可预期删除/吞事件）。
         val alive = doc.segs.filterIsInstance<NoteTextSeg>().map { it.id }.toSet()
         segValues.keys.retainAll(alive)
         for (seg in doc.segs.filterIsInstance<NoteTextSeg>()) {
             val fresh = mirrorOf(seg)
             val cur = segValues[seg.id]
-            if (cur == null || cur.text != fresh.text) segValues[seg.id] = fresh
+            if (cur == null || cur.text != fresh.text || cur.selection != fresh.selection) {
+                segValues[seg.id] = fresh
+            }
         }
         val focusId = out.focusSegId
         if (focusId != null && out.focusCaret >= 0) {

@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Edit
@@ -109,6 +110,7 @@ import com.zzh.goodshare.core.markdown.inlineToPlain
 import com.zzh.goodshare.core.model.InboxItem
 import com.zzh.goodshare.core.model.TodoMark
 import com.zzh.goodshare.mcp.AppGraph
+import com.zzh.goodshare.wiring.VaultSecureGate
 import com.zzh.goodshare.core.composer.noteMdToDraftRows
 import com.zzh.goodshare.core.composer.serializeNoteMd
 import com.zzh.goodshare.ui.blocks.BlockCapabilityPage
@@ -575,9 +577,14 @@ private fun DetailContent(
     val barVisible = editing || (scrollShowBar && !imeVisible)
 
     // 编辑态返回拦截：侧滑/物理返回不得直接退页，降级为放弃确认
+    // （无实际改动=直接退出，不弹「放弃未保存的改动？」——脏判断与 commitEdit 同口径）
     BackHandler(enabled = editing) {
-        scope.launch {
-            if (ConfirmDialogs.ask("放弃未保存的改动？", danger = true)) editing = false
+        if (editorText == item.bodyText) {
+            editing = false
+        } else {
+            scope.launch {
+                if (ConfirmDialogs.ask("放弃未保存的改动？", danger = true)) editing = false
+            }
         }
     }
 
@@ -592,21 +599,26 @@ private fun DetailContent(
 
         Scaffold(
             topBar = {
-                Box {
-                    TopAppBar(
-                        title = {
-                            DetailTitleBar(item, editing, editingTitle, titleField, { titleField = it }, ::commitTitle, ::startTitleEdit)
-                        },
-                        scrollBehavior = topBarBehavior,
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                    )
-                    // 顶栏微进度：active 任务 2dp 恒可见（M3 TopAppBar 不塌缩，钉顶语义等价）
-                    if (hasActiveTask) {
-                        LinearProgressIndicator(
-                            Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter),
-                            color = MaterialTheme.colorScheme.primary,
-                            trackColor = Color.Transparent,
+                // 编辑态整条隐藏：DetailTitleBar 已 Spacer 隐藏，空 TopAppBar 仍占位
+                // （状态栏+64dp ≈ 288px），首行上方形成大片空白（2026-12-07 用户报障）。
+                // 保存/返回动作在底部 DetailActionBar，不受影响。
+                if (!editing) {
+                    Box {
+                        TopAppBar(
+                            title = {
+                                DetailTitleBar(item, editing, editingTitle, titleField, { titleField = it }, ::commitTitle, ::startTitleEdit)
+                            },
+                            scrollBehavior = topBarBehavior,
+                            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                         )
+                        // 顶栏微进度：active 任务 2dp 恒可见（M3 TopAppBar 不塌缩，钉顶语义等价）
+                        if (hasActiveTask) {
+                            LinearProgressIndicator(
+                                Modifier.fillMaxWidth().height(2.dp).align(Alignment.TopCenter),
+                                color = MaterialTheme.colorScheme.primary,
+                                trackColor = Color.Transparent,
+                            )
+                        }
                     }
                 }
             },
@@ -711,7 +723,12 @@ private fun DetailContent(
                         }
                         detailEditor.onChanged?.invoke()
                     }
-                    Column(Modifier.fillMaxSize().padding(bodyPadding)) {
+                    Column(
+                        Modifier.fillMaxSize().padding(
+                            // 编辑态顶部零内边距：正文首行贴状态栏（2026-12-07 用户报障「首行上空白大」）
+                            PaddingValues(start = bodyInset, end = bodyInset, top = 0.dp, bottom = 0.dp),
+                        ),
+                    ) {
                         NoteComposerEditor(
                             state = detailEditor,
                             modifier = Modifier.weight(1f),
@@ -719,9 +736,14 @@ private fun DetailContent(
                             // （e4-typing §144：详情注入、速记不传）
                             onMediaReplace = {},
                             hintText = "记点什么…",
+                            contentTopPadding = 0.dp, // 首行贴状态栏（用户拍板零间隙）
                         )
                     }
                 } else {
+                    // 原生选区（方案 A 2026-12-15 拍板）：长按进选区 + 拖拽手柄 + 系统工具条
+                    // 复制。保险箱语境禁用——选区复制走系统工具条，绕不开统一剪贴板出口的
+                    // 敏感标记（VaultSecureGate.copyText 口径）。
+                    val readBody: @Composable () -> Unit = {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize().nestedScroll(topBarBehavior.nestedScrollConnection),
@@ -758,6 +780,12 @@ private fun DetailContent(
                                 PoeticText(sloganFor(SloganKeys.DETAIL_FOOTER), large = false, align = TextAlign.Center)
                             }
                         }
+                    }
+                    }
+                    if (VaultSecureGate.isSecured) {
+                        readBody()
+                    } else {
+                        SelectionContainer { readBody() }
                     }
                 }
                 }

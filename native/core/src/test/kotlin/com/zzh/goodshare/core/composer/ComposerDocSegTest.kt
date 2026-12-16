@@ -34,15 +34,48 @@ class ComposerDocSegTest {
     }
 
     @Test
-    fun `空项首次回车防误退吞键再按才退`() {
+    fun `空项回车续空项_Keep口径`() {
+        // 2026-12-08 拍板（对标 Google Keep）：空项回车续空项不退出；退出唯一路径=行首退格。
         val doc = ComposerDoc(listOf(listOf("t", "- ")))
         val seg = lastText(doc)
         doc.activeSegId = seg.id
-        type(doc, seg, "\n") // 预存空项首次回车：吞 \n 保留列表
-        assertEquals("", seg.spans.plain)
-        type(doc, seg, "\n") // latch 已武装：再按退出列表
+        type(doc, seg, "\n") // 空项回车：续空项（原零宽 run 保留 + 新零宽 run）
         assertEquals("\n", seg.spans.plain)
-        assertNull(quickNoteListRunAt(seg.spans, 0), "列表已退出")
+        type(doc, seg, "\n\n") // 再按：继续续空项
+        assertEquals("\n\n", seg.spans.plain, "连续回车连续建空项")
+        assertTrue(quickNoteListRunAt(seg.spans, 0) != null, "列表始终保留")
+        assertEquals(3, seg.spans.listRuns.size, "三个空项各一个零宽 run")
+    }
+
+    @Test
+    fun `全空列表退格解除列表逃生舱`() {
+        // 2026-12-08 拍板：列表内已无任何非空项时，空项退格=整表解除回正文（退出逃生舱），
+        // 防「空项回车续空项 + 空项退格并上一项」把用户困在全空列表里。
+        val doc = ComposerDoc(listOf(listOf("t", "- ")))
+        val seg = lastText(doc)
+        doc.activeSegId = seg.id
+        type(doc, seg, "\n") // 续一个空项 → 两个空项
+        assertEquals("\n", seg.spans.plain)
+        assertTrue(doc.backspaceOutdentAt(seg, 1), "全空列表退格应命中解除")
+        assertEquals("\n", seg.spans.plain, "文本不变，仅摘属性")
+        assertTrue(seg.spans.listRuns.isEmpty(), "列表已解除")
+        assertEquals(1, seg.spans.selExtent, "光标保持原位")
+    }
+
+    @Test
+    fun `列表有内容时空项退格就地出列`() {
+        // 2026-12-15 拍板（取代 2026-12-08 Keep 并入口径）：空项退格摘属性回正文——并入会
+        // 把光标甩到上一项末尾，列表永远退不出去（用户实录）。凹槽仍在 → 剥离独立正文段。
+        val doc = ComposerDoc(listOf(listOf("t", "- 甲")))
+        val seg = lastText(doc)
+        doc.activeSegId = seg.id
+        doc.enterOnListLine(seg, TextValue("甲", 1, 1, -1, -1)) // 行 2 空项，零宽 run
+        assertTrue(doc.backspaceOutdentAt(seg, 2), "空项行首退格应命中出列")
+        assertEquals("甲", seg.spans.plain, "行 1 文本不变（\\n 随段界物化）")
+        assertEquals(2, doc.segs.size, "出列空行剥离为独立正文段（凹槽外渲染）")
+        val tail = doc.segs.filterIsInstance<NoteTextSeg>().last()
+        assertTrue(tail !== seg && tail.spans.plain.isEmpty() && tail.spans.listRuns.isEmpty(), "尾段=无属性空正文行")
+        assertEquals(0, tail.spans.selExtent, "光标落独立正文段行首")
     }
 
     @Test
@@ -66,16 +99,19 @@ class ComposerDocSegTest {
     }
 
     @Test
-    fun `列表行回车建空项后再按退出`() {
+    fun `列表行回车建空项后再按续空项`() {
+        // 2026-12-08 拍板（对标 Google Keep）：空项回车续空项不退出、不拆段。
         val doc = ComposerDoc(listOf(listOf("t", "- 甲")))
         val seg = lastText(doc)
-        doc.enterOnListLine(seg, TextValue("甲", 1, 1, -1, -1)) // 回车建空项（latch 当刻武装）
+        doc.enterOnListLine(seg, TextValue("甲", 1, 1, -1, -1)) // 回车建空项
         assertEquals("甲\n", seg.spans.plain)
         assertEquals(2, seg.spans.selExtent, "选区推进到 \\n 之后")
-        doc.enterOnListLine(seg, TextValue("甲\n", 2, 2, -1, -1)) // 新建空项「再按即退」：直接退出
-        assertEquals("甲\n\n", seg.spans.plain)
-        assertTrue(seg.spans.listRuns.none { it.start == 2 && it.end == 2 }, "空项属性已摘")
+        doc.enterOnListLine(seg, TextValue("甲\n", 2, 2, -1, -1)) // 空项回车 → 续空项
+        assertEquals("甲\n\n", seg.spans.plain, "段内续空项不拆段")
+        assertEquals(1, doc.segs.size, "空项续空项不触发拆段")
+        assertEquals(3, seg.spans.selExtent, "选区推进到新空项行首")
         assertTrue(seg.spans.listRuns.any { it.start == 0 && it.kind == SpanListKind.BULLET }, "行 1 列表保留")
+        assertEquals(3, seg.spans.listRuns.size, "原项 + 两个空项 run")
     }
 
     @Test
@@ -123,20 +159,55 @@ class ComposerDocSegTest {
     }
 
     @Test
-    fun `空项退格摘属性回正文不并吞整行`() {
-        // 真机回归钉（2026-11-29 用户报障）：空列表项退格=摘子弹标并拆为独立空段
-        // （无凹槽、光标落行最左侧），而非零宽 run 被左闭右开判定漏掉、退格直接删 \n 并吞整行
+    fun `空项退格就地出列光标落本行首`() {
+        // 2026-12-15 拍板（取代 2026-12-08 Keep 并入口径）：空项退格摘属性，凹槽仍在 →
+        // 剥离为独立正文段（渲染 x=0 行首）；出列后第二次退格=空正文行并回上一行。
         val doc = ComposerDoc(listOf(listOf("t", "- 甲")))
         val seg = lastText(doc)
         doc.activeSegId = seg.id
         doc.enterOnListLine(seg, TextValue("甲", 1, 1, -1, -1)) // 行 2 空项，零宽 run
         assertEquals("甲\n", seg.spans.plain)
         assertTrue(doc.backspaceOutdentAt(seg, 2), "空项行首退格应命中出列")
-        assertEquals("甲", seg.spans.plain, "上一段保留列表行（尾部空行拆出）")
-        assertTrue(seg.spans.listRuns.any { it.start == 0 && it.kind == SpanListKind.BULLET }, "行 1 列表保留")
-        val tail = lastText(doc)
-        assertEquals("", tail.spans.plain, "出列空行独立成段")
-        assertTrue(tail.spans.listRuns.isEmpty(), "尾段无列表属性（光标落行最左侧）")
+        assertEquals("甲", seg.spans.plain, "行 1 文本不变（\\n 随段界物化）")
+        assertEquals(2, doc.segs.size, "出列空行剥离为独立正文段（凹槽外渲染）")
+        val tail = doc.segs.filterIsInstance<NoteTextSeg>().last()
+        assertTrue(tail !== seg && tail.spans.plain.isEmpty(), "尾段=空正文行")
+        assertTrue(tail.spans.listRuns.isEmpty(), "出列行无属性（真行首渲染）")
+        assertEquals(0, tail.spans.selExtent, "光标落独立正文段行首")
+    }
+
+    @Test
+    fun `IME退格删空项前导换行符路由就地出列`() {
+        // 真机回归钉（2026-12-15 用户实录）：软键盘退格不走按键门——DEL 以「删空项前导
+        // \n」的文本变更到达，意图判定 imeBackspaceOutdentCaret 命中后路由就地出列。
+        val doc = ComposerDoc(listOf(listOf("t", "- 甲")))
+        val seg = lastText(doc)
+        doc.activeSegId = seg.id
+        doc.enterOnListLine(seg, TextValue("甲", 1, 1, -1, -1)) // 行 2 空项，光标=2（行首）
+        assertEquals(2, seg.spans.selExtent, "前置光标在空项行首")
+        // Gboard DEL：文本删 \n，选区塌缩到合并点 1（⚠ 前置光标可能被 Gboard 光标同步
+        // 事件重置——路由判定刻意不依赖它）
+        val next = TextValue("甲", 1, 1, -1, -1)
+        assertEquals(2, doc.imeBackspaceOutdentCaret(seg, "甲\n", next), "命中空项退格意图，落点=空项行首")
+        assertTrue(doc.backspaceOutdentAt(seg, 2), "路由出列")
+        assertEquals("甲", seg.spans.plain, "行 1 文本不变（\\n 随段界物化）")
+        assertEquals(2, doc.segs.size, "出列空行剥离为独立正文段（凹槽外渲染）")
+        val tail = doc.segs.filterIsInstance<NoteTextSeg>().last()
+        assertTrue(tail.spans.plain.isEmpty() && tail.spans.listRuns.isEmpty(), "尾段=无属性空正文行")
+        assertEquals(0, tail.spans.selExtent, "光标落独立正文段行首")
+    }
+
+    @Test
+    fun `空正文行行首退格仍并入上一行`() {
+        // 出列后的空正文行（无属性）：DEL 不命中空项退格意图，删 \n 走普通文本合并（既有路径）。
+        val doc = ComposerDoc(listOf(listOf("t", "甲\n乙")))
+        val seg = lastText(doc)
+        doc.activeSegId = seg.id
+        type(doc, seg, "甲\n") // 无列表行：光标 2，行 2 前无属性
+        val next = TextValue("甲", 1, 1, -1, -1)
+        assertEquals(null, doc.imeBackspaceOutdentCaret(seg, "甲\n", next), "无属性空行不命中空项退格意图")
+        doc.applyTextEdit(seg, next)
+        assertEquals("甲", seg.spans.plain, "无属性行的 \\n 删除保持普通合并")
     }
 
     @Test

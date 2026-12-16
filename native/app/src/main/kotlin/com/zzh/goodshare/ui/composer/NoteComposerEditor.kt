@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.isImeVisible
+
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -74,6 +74,8 @@ fun NoteComposerEditor(
     showTags: Boolean = false,
     onTags: (() -> Unit)? = null,
     hintText: String = "记点什么…",
+    // 顶部内容边距（详情编辑态传 0：首行贴状态栏；速记默认 xs 与头部保持呼吸位）
+    contentTopPadding: androidx.compose.ui.unit.Dp = Insets.xs.dp,
 ) {
     val context = LocalContext.current
     val listState = rememberLazyListState()
@@ -199,7 +201,7 @@ fun NoteComposerEditor(
                     .testTag("composer_list")
                     .onSizeChanged { listHeightPx = it.height }
                     .padding(bottom = TOOL_LAYER_DP.dp + imeOverlapDp),
-                contentPadding = PaddingValues(top = Insets.xs.dp, bottom = tailPad),
+                contentPadding = PaddingValues(top = contentTopPadding, bottom = tailPad),
         ) {
             items(state.segsView, key = { seg ->
                 (seg as? NoteTextSeg)?.id ?: "m_${System.identityHashCode(seg)}"
@@ -254,11 +256,6 @@ fun NoteComposerEditor(
                     .padding(bottom = TOOL_LAYER_DP.dp + imeOverlapDp)
                     .align(Alignment.BottomCenter),
             )
-        }
-        // 调试仪器（format-panel）：IME 可见性时间线，与 closeFormatPanel 调用栈对齐
-        val imeVisibleDebug = WindowInsets.isImeVisible
-        LaunchedEffect(imeVisibleDebug) {
-            android.util.Log.d("format-panel", "imeVisible=$imeVisibleDebug panelOpen=${state.panelOpen}")
         }
     }
     EditorDialogsHost(
