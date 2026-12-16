@@ -54,7 +54,7 @@ fun splitSentences(text: String, maxChars: Int = 500): List<String> {
 }
 
 /** 源语言判定（BCP-47）。
- *  DEGRADE: 未接 ML Kit Language ID（Play 动态下发，国内不可达，asr-subtitle §8 拍板不引入）——
+ *  DEGRADE: [2026-11-23] 未接 ML Kit Language ID（Play 动态下发，国内不可达，asr-subtitle §8 拍板不引入）——
  *  字符分布启发式判源语：判错时译文质量下降，但**不会卡死或产生死信**。接语言识别能力后替换本函数。 */
 fun detectSourceLanguage(text: String): String {
     var latin = 0

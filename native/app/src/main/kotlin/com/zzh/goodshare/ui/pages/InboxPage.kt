@@ -131,7 +131,6 @@ internal fun HomeInbox(
                     kotlinx.coroutines.delay(maxOf(0, 800 - (held - startedAt)))
                     refreshing = false
                 }
-                android.util.Log.d("home-refresh", "reload done refreshing=false")
             }
         }
     }
@@ -180,7 +179,6 @@ internal fun HomeInbox(
         PullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = {
-                android.util.Log.d("home-refresh", "onRefresh refreshing=true")
                 refreshing = true
                 reload()
             },

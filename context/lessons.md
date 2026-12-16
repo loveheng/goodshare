@@ -88,6 +88,11 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 
 ## 待归并（inbox）
 
+- [TextParse] 现象: 标题落成单个左方括号（正文为多行 md 链接 [url](url)） 根因: URL_RE 贪婪匹配把 md 链接体连体吞进 match，replaceFirst 删除后仅剩开头括号残渣进入 firstLineTitle 处置: parseCollectedText 先用 MD_LINK_RE 把链接令牌剥壳为纯文再取 URL 与标题素材，链接文本为 URL/空时丢弃 text 位；回归钉 TextParseTest 4 例 回归: native/core/src/test/kotlin/com/zzh/goodshare/core/share/TextParseTest.kt (Ref: md-link-title-residue) (Ref: editor-issue-audit)
+
+- [composer列表] 现象: 双回车出列后光标/文字悬在列表缩进位回不到行首 | 根因: enterOnListLine 退出分支走 enterWithAttrs 就地插 
+ 不拆段，出列行仍留在带 28dp 凹槽的列表段内 | 处置: 退出分支改走 backspaceOutdentAt 同口径（摘零宽 run+拆独立空段+焦点落新段行首）；同口径出列修复在 backspaceOutdentAt 已有先例（2026-11-29） | 回归: ComposerDocSegTest.列表行回车建空项后再按退出 (Ref: composer列表) (Ref: editor-issue-audit)
+
 - [composer-backspace] 现象: 空列表项按退格无反应，子弹标不消失（真机 w1/w2 对照实证） | 根因: backspaceOutdentAt 行属性命中判定用左闭右开 ls<it.end，空项零宽 run(start==end==ls) 恒不命中，退格落 IME 删 
  整行并吞；且摘属性不改文本时 reflect 不更新镜像，凹槽残留旧态 | 处置: 谓词统一为闭区间（listRuns/levelRuns 同改）+ reflect 后 ListGutter 以 key(renderTick) 强制重绘 | 回归: ComposerDocSegTest 空项退格摘属性例 (Ref: composer-backspace) (Ref: editor-issue-audit)
 
@@ -205,3 +210,7 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 【android-ime空白顶板】键盘展开后内容区与键盘之间出现大片均匀空带（用户感知为「遮罩盖内容」）——先核 IME 窗口而非改布局：Gboard 窗口 frame 可为全屏且自带空白顶板（dumpsys window: InputMethod frame + mGivenContentInsets），系统上报的 ime inset 含该空白区，App 按上报让位是正确行为（OneNote 口径下视口底边=IME 上沿即正常）；判据=亮度剖面（uniform 带起点==视口底边==IME 上沿三者重合）+ 跨输入法复现性（Gboard/KP2A 均现=系统/输入法侧；仅单输入法现=该输入法面板态）；处置=用户收起输入法工具面板/切输入法，App 零改动 | 回归: pending-confirm 键盘遮罩核实条目（复现序列+剖面法） (源: debug-bridge-e2e)
 
 【compose-ime容器基准】Modifier.imePadding 的 inset 以**窗口底**为基准，与容器自身在窗口内的位置无关——当容器底边高于窗口底（如面板悬在底栏带上沿时），imePadding 会过度上提（差值=底栏带高度），容器内下半区成死带被感知为「遮罩盖内容」；容器不满窗口高时禁用 imePadding，改用 windowInsetsPadding(WindowInsets(bottom = imeInset − hostBottomOffset)) 手动校准，hostBottomOffset=窗口高−容器 boundsInWindow().bottom | 回归: quick-note 面板键盘展开态工具行 bounds 非零 (源: debug-bridge-e2e)
+
+## native-rewrite
+
+【Compose State 快照构造即播种】UI 可观测列表快照（`segsView` 之类 `mutableStateOf<List>`）初值设 `emptyList()`、只靠 `reflect()`/`loadRows()` 副作用填充 ➔ 宿主首次组合（`ComponentActivity` 测试空壳、详情页初次进编辑态）只构造 State 不调装载口 → LazyColumn items 为 `[0,0)`，测试报 `Can't scroll to index N, out of bounds`，真机表现为首次进入空白直到用户操作触发 reflect ➔ 修法=构造时以引擎数据播种初值 (`doc.segs.toList()`)，装载口仍保留供后续重载；测试构造 State 后若未走宿主装载路径即复现此坑，修实现后原测试即为回归守卫 (源: AVD instrumentation / editor-issue-audit)

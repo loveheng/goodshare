@@ -70,3 +70,55 @@ last-merge: none
 - [2026-11-29] [验证]: 引擎实证：TODO run 两次正确落盘（logcat 段结构 dump (0,0,TODO)）、TODO↔BULLET 切换正常；渲染复现证据=面板高亮待办但凹槽仍画圆点（EditorSegField 作用域未订阅 run 原位变更）
 - [2026-11-29] [变更]: 待办不能用根除（根因=焦点真相源失联）：doc.activeSegId 从未被 app 层赋值，activeText 恒回退最后一个文本段——多段草稿下格式面板总应用到文档末尾空段（带旧 (0,0,TODO) 残留）而非用户看着的行；修复=BasicTextField onFocusChanged 同步 activeSegId + focusSeg 程序化焦点同步；辅修=EditorSegField 补 renderTick 订阅使行属性原位变更后凹槽分支重判
 - [2026-11-29] [验证]: 真机端到端：聚焦 456 列表行 → 面板待办 → 引擎落 (24,27,TODO) 且行首渲染出复选框（截图实证）；打点日志证实按钮命中与引擎路径
+- [2026-12-07] [变更]: AVD 测试面两处失败按真实缺陷定位修复——①`MathPoCInstrumentedTest::非法源码降级路径实证`：T4.8/T4.9 终判（eval §5.1③）已记录 jlatexmath 0.1.0 对 `frac{` 静默容错不抛错，原断言 `assertNull` 把「库必须抛错」误当硬契约；改为实证降级铁律「不崩、不丢内容」——容错分支真渲染到 Bitmap 不抛，保留合法源码非空断言。②`EditorState.segsView` 初值 `emptyList()` 且仅 `reflect()` 赋值，构造不播种导致首次组合（测试空壳 / DetailPage 首次进编辑态）LazyColumn 0 项不可滚动（ComposerTailScrollTest 报 `Can't scroll to index 59, [0,0)`）；改为 `doc.segs.toList()` 构造即播种，ComposerTailScrollTest 保持原样作回归守卫。
+- [2026-12-07] [验证]: `./gradlew :core:test :app:connectedAndroidTest --no-daemon` 绿——:core 616例(skip2/fail0) + AVD `pixel35(AVD)-15` instrumentation 13例(skip1/fail0)，两处修复均通过；BUILD SUCCESSFUL in 1m12s。
+- [2026-12-07] [变更]: 详情页编辑态隐藏空 TopAppBar，修「进编辑首行居中显示」；同轮清 qn-debug 探针
+- [2026-12-07] [验证]: assembleDebug+模拟器实测：编辑态首行顶到状态栏下、读态布局不变、保存/无改动链路正常
+- [2026-12-07] [变更]: 编辑态顶栏换速记式头部（日期+保存 CTA），底栏保留——编辑态与新建同观感（用户拍板）
+- [2026-12-07] [验证]: assembleDebug+模拟器实测：头部渲染/顶部保存提交/读态不变
+- [2026-12-07] [变更]: 编辑态顶部零内边距+隐藏空顶栏后复验：首行贴状态栏，仅剩字段行高自然间距
+- [2026-12-07] [验证]: assembleDebug+模拟器实测 EditText bounds y=152→视觉首行无空白
+- [2026-12-07] [变更]: NoteComposerEditor 增 contentTopPadding 参数，详情编辑态传 0——首行文字紧贴状态栏（零间隙拍板）
+- [2026-12-07] [验证]: assembleDebug+模拟器实测：首行贴状态栏仅剩行框自然高度
+- [2026-12-07] [变更]: 双回车出列改走 backspaceOutdentAt 同口径（摘零宽 run+拆独立空段），修出列后光标悬列表缩进位；ComposerDocSegTest 出列契约改钉新语义
+- [2026-12-07] [验证]: :core:test 全绿+模拟器实测出列后打字顶格
+- [2026-12-07] [变更]: 组合态回车出列同走拆段口径（applyTextEdit LIST_ENTER 武装分支→backspaceOutdentAt）；行首退格非空行出列剥离凹槽段；出列契约单测改钉新语义
+- [2026-12-07] [验证]: :core:test 616 例全绿+模拟器修改页实测出列光标顶行首
+- [2026-12-08] [变更]: 编辑器列表行为改 Keep 口径（用户裁决 2026-12-08）：①空项回车=续空项不退出（enterWithAttrs 零宽 run 续接，enterOnListLine/applyTextEdit 去 armedEmptyExit latch，退出唯一路径=行首退格出列）②空项退格=并入上一项 checkbox 保留（backspaceOutdentAt 空项分支，段首空项仍就地出列）③勾选折叠区拍板不做；推翻 2026-12-07 空项双回车退出契约，测试 4 处改钉新契约
+- [2026-12-08] [验证]: cd native && ./gradlew :core:test 全绿（616 例，1 处改契约重钉）
+- [2026-12-08] [变更]: 列表退出逃生舱拍板实施：空项退格时若整个列表已无任何非空项 → 整表解除回正文（emptyListDissolve，文本不变仅摘属性）；列表有内容时维持 Keep 并入手势。修复用户报障「待办退不出」
+- [2026-12-08] [验证]: cd native && ./gradlew :core:test 全绿 + 模拟器 adb 驱动复验（全空列表退格→checkbox 消失、续打字为正文）
+- [2026-12-15] [变更]: 编辑返回拦截加脏判断：editorText==bodyText 无改动直接退编辑态，仅真实 diff 才弹「放弃未保存的改动？」（与 commitEdit 同口径）
+- [2026-12-15] [验证]: :app:compileDebugKotlin → BUILD SUCCESSFUL（仅存量 warning，无 error）
+- [2026-12-15] [变更]: TextParse md 链接剥壳：URL_RE 贪婪 \S+ 吞进 [u1](u2) 链接体致标题成 ——链接令牌先归一为「text url」纯文再判定，text 为空或本身是 URL 时丢弃 text 位，正文 text 字段仍存原文
+- [2026-12-15] [验证]: :core:test 全量 → BUILD SUCCESSFUL（TextParseTest 新增 3 钉全绿）
+- [2026-12-15] [变更]: QuickNoteBar 展开态面板容器挂 no-op 点击消费（pointerInput+detectTapGestures 空体）：容器无 clickable 时空白区点击穿透到下层主页搜索框/卡片；子件命中优先不受影响
+- [2026-12-15] [验证]: 模拟器 adb 驱动：展开面板点顶栏空白区 → 不再穿透到搜索，面板保持展开（snapI 截屏实证）
+- [2026-12-15] [变更]: 空项退格就地出列：摘本行零宽属性回正文、行保留、光标落本行行首（emptyItemOutdent），取代 2026-12-08「并入上一项」Keep 口径——并入把光标甩到上一项末尾致列表无法退出（用户实录）
+- [2026-12-15] [验证]: :core:test 全量 → BUILD SUCCESSFUL（ComposerDocSegTest 两钉改写为新契约）
+- [2026-12-15] [SSOT修正]: 空项退格 旧=并入上一项（Keep 口径 2026-12-08） ➔ 新=就地出列摘属性回正文（2026-12-15 用户拍板），出列后第二次退格=空正文行并回上一行
+- [2026-12-15] [变更]: 空项退格 IME 文本删除路径修复：软键盘 DEL 不走按键门，以「删空项前导 \n」文本变更到达 applyTextEdit（cta-debug 实录）——INLINE 分支检测被删字符为空列表项前导 \n 且前置光标在该空项行首时路由就地出列（emptyItemOutdent），不再并回上一行
+- [2026-12-15] [验证]: :core:test 全量 → BUILD SUCCESSFUL（新增 IME 路径回归钉）；模拟器 Gboard 屏幕退格实测：plain 不变、空项零宽 run 摘除（list-debug 4→3 runs）
+- [2026-12-15] [变更]: 退格语义系统性收口：撤销 INLINE �丁，新增引擎意图判定 isIMEBackspaceOnEmptyItem（纯函数可测），app onSegValueChange 检测到 IME 删 \n 文本变更即改道 backspaceOutdentAt——按键门与 IME 路径共享同一退格决策源（出列/整表解除/并回全在 backspaceOutdentAt 单点）
+- [2026-12-15] [验证]: :core:test 全量 + :app:assembleDebug → BUILD SUCCESSFUL（模拟器 Gboard 实测出列生效）
+- [2026-12-15] [变更]: 不可预期退格根因修复：reflect 镜像刷新只按文本差异跳过回写，引擎程序化移光标后选区不同步、Compose 不向 IME 推 updateSelection，Gboard 内部光标漂移致 DEL 落点不可预期——镜像重刷条件纳入选区差异，程序化移光标后强制 IME 重同步
+- [2026-12-15] [验证]: 模拟器 Gboard 实测：回车建空项 → 屏幕退格 → 文本不变、空项零宽 run 摘除（list-debug 4→3 runs）、光标留本行首；:core:test 全量通过
+- [2026-12-15] [变更]: 路由条件去时序化：isIMEBackspaceOnEmptyItem 改为 imeBackspaceOutdentCaret 返回出列落点，删除「前置光标在空项行首」前提——Gboard 会在 DEL 前插入它自己的光标同步事件重置前提（真机实录 18:47:56 路由失守），纯文本 diff+run 事实判定才可预期
+- [2026-12-15] [验证]: 模拟器 Gboard 实测：回车建空项 → 退格 → 文本不变、零宽 run 摘除（list-debug 3→2 runs），确定性出列；:core:test 全量通过
+- [2026-12-15] [变更]: 回车门插入点去 IME 选区化：改文本 diff 推锚（与退格路由同原则）——Gboard 内部光标漂移致第二次回车新行丢序号（list-debug 实录缺 (9,9) run），diff 锚后空项续空项稳定
+- [2026-12-15] [验证]: 模拟器 Gboard 实测全流程：回车×2 均建空项序号（runs 3→4→5）→ 退格就地出列（runs 5→4、文本不变、光标本行首）；:core:test 全量通过
+- [2026-12-15] [变更]: 回车门 diff 锚越界崩溃修复：行尾插入时失配位=旧文末尾，误用 new.text.length 作界致 charAt(8) 越界（StringIndexOutOfBounds 实录）——以旧文本长度为界找首失配位 + getOrNull 空安全取字符
+- [2026-12-15] [验证]: 模拟器 Gboard 实测：回车×2 建空项 + 退格出列全流程正常，crash buffer 无新异常；:core:test 全量通过
+- [2026-12-15] [变更]: 空项出列渲染收口：出列空行原段内渲染必受整段级 28dp 凹槽拖累（光标悬缩进位，用户实录「只是去掉小圆点」）——backspaceOutdentAt 空项分支改为 clearLineAttrs 后落入共享分拆机，凹槽仍在时剥离为独立正文段（与非空行行首出列同机），光标落段首 x=0 真行首
+- [2026-12-15] [验证]: :core:test 全量 + :app:assembleDebug → BUILD SUCCESSFUL；模拟器 Gboard 实测：回车×2 建空项（runs 3→4→5）→ 退格出列（runs 5→4、光标落独立正文段行首 x=0）
+- [2026-12-15] [变更]: 详情页新增复制全文：长按正文弹复制面板（OverflowSheet 单项）+ ⋮ 溢出菜单冗余入口；复制走 VaultSecureGate.copyText 统一出口（保险箱语境自动打敏感标记），markdownToPlain 剥壳纯文本与分享 PDF 同口径
+- [2026-12-15] [验证]: 模拟器 Gboard 实测：详情页长按正文弹复制面板 → 复制全文 → toast + 剪贴板预览实证（markdown 剥壳纯文本）
+- [2026-12-15] [变更]: 复制 toast 按动作区分：copyFullText 加 toast 参数（默认已复制全文），复制本段路径改报「已复制本段」；copyFullText 签名收口为直接接收纯文本（调用方负责剥壳）
+- [2026-12-15] [验证]: 模拟器 Gboard 实测：长按正文块弹面板（复制本段/复制全文双项）→ 复制本段 → toast「已复制本段」+ 剪贴板预览实证
+- [2026-12-15] [变更]: 复制交互重构为方案 A 原生选区：详情页读态 body 包 SelectionContainer（长按进选区+拖拽手柄自选范围+系统工具条复制，跨块选择依赖 Compose 内建支持）；撤长按弹面板与逐块长按路由（onBlockLongPress/blockPlainText 全部回退），全文复制保留 ⋮ 菜单；保险箱语境禁用选区（isSecured 门控——选区复制走系统工具条绕不开统一剪贴板出口的敏感标记）；清理 cta-debug 诊断残留
+- [2026-12-15] [验证]: 模拟器 Gboard 实测：长按正文 → 选区模式（红高亮 + 双橙色拖拽手柄）+ 系统浮动工具条 Copy/Select all；:core:test 全量 + :app:assembleDebug 通过
+- [2026-12-16] [验证]: gradlew :core:test :app:compileDebugKotlin → exit 0；复扫 dscan/hyg 零命中
+- [2026-12-16] [变更]: T4.9 临时组退役：McpHttpServer 字节级读已为正式修复（96-109 注释即根因）——删 DeleteItemHttpReproTest 复现测试与 :app TEMP sqlite-jdbc 依赖（:core 独立声明不受影响）
+- [2026-12-16] [验证]: gradlew :core:test :app:compileDebugKotlin → exit 0
+- [2026-12-16] [变更]: 清理 11-29~12-15 排障期调试仪器：EditorState 段结构 dump、EditorStateActions format-panel×3（含 stackTrace）、NoteComposerEditor IME 时间线+isImeVisible 未用 import、InboxPage home-refresh×2；Translation.kt 启发式 DEGRADE 补 [2026-11-23] 日期指纹；println 项经核实不改（:core 纯 JVM 模块 println 是既定日志约定）
+- [2026-12-16] [验证]: 同上编译验证通过

@@ -1,6 +1,6 @@
 // goodshare 原生应用壳（native-rewrite E0）：AGP 9.x 内置 Kotlin（不另挂
 // org.jetbrains.kotlin.android），Compose 由 buildFeatures.compose + compose 插件开启
-// （goodTools 已验证组合）。基线对齐 Flutter 侧：compileSdk 37 / minSdk 34 / targetSdk 34
+// （goodTools 已验证组合）。基线：compileSdk 36 / minSdk 34 / targetSdk 34
 // （targetSdk 固定 34——dataSync 前台服务 6h 限制，MCP 常驻不可接受，评估 §3）。
 
 plugins {
@@ -10,7 +10,7 @@ plugins {
 
 android {
     namespace = "com.zzh.goodshare"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         // T5.2 终态包定型：同包名 com.zzh.goodshare（骨架期 .native 后缀已摘除）。
@@ -133,7 +133,6 @@ dependencies {
 
     // 仪器化测试（T2.7 真机实证）：MLKit 引擎逐个过真机
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.xerial:sqlite-jdbc:3.46.1.0") // TEMP: T4.9 delete_item HTTP 复现，归因后移除
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     // Compose UI instrumented 测试（composer 尾段滚动手感回归；同 BOM 缓存组合）
