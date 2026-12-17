@@ -97,6 +97,11 @@ internal fun MathContent(source: String, base: TextStyle, display: Boolean) {
     val fontSp = if (base.fontSize.type == androidx.compose.ui.unit.TextUnitType.Sp) base.fontSize else 16.sp
     val textSizePx = with(density) { fontSp.toPx() }
     val drawable = remember(source, textSizePx, scheme.onSurface) {
+        // runCatching 保留为防御层（2026-12-16 评审留痕）：jlatexmath 0.1.0 对 frac{ 等
+        // 非法源码**静默容错不抛错**（MathPoCInstrumentedTest 实证）——当前库版本下
+        // getOrNull() 恒非 null，degrade() 分支实际走不到；但库属外部依赖，未来版本/
+        // 极端输入若开始抛错，此分支即真渲染失败的兜底出口（不丢内容不崩，降级铁律）。
+        // 非死代码删除对象，是「当前不触发、契约上必要」的防御。
         runCatching {
             JLatexMathDrawable
                 .Builder(source)

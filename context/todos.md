@@ -14,6 +14,17 @@ format: v3
 -->
 
 ## misc
+- [ ] [2026-12-16] (风险) [long] (层:L4) (重:中) is_processed=-1 失败态 UI 零消费面（人 AI 对称性破缺，待用户拍板徽标形态）：schema 明载 -1 失败/markItemFailed 写 -1/MCP 快照带 is_processed（AI 可读），但 native/app 全部 UI 文件零引用→条目级失败对人类用户不可见只有任务队列页见任务级 failed；「人 AI 同读一份」纪律 UI 层实际没接，加徽标=新 UI 改动须过 goodshare-ui 规约 (src: ai, 2026-12-16 设计评审（待用户拍板）)
+- [ ] [2026-12-16] (修复) [long] (层:L4) (重:中) 失败任务恢复链路三处缺口（待用户拍板：自动重试推翻 V2 划期须先决断）：①QueueConsumer 无自动重试/死信（注释自认 V2 §3.5 范畴）②详情页「重新处理」只收录 {image,url,chatlog}（DetailOverflow REPROCESS_TYPES，Dart 对位规则）→document/audio/video/note 失败后详情页无重处理按钮 ③队列页 listTasks(limit=50) 截断早期失败项不可见 (src: ai, 2026-12-16 设计评审（待用户拍板）)
+- [ ] [2026-12-16] (优化) (层:L4) (重:轻) QuickNoteBar 展开态 no-op detectTapGestures 评估结论=保留现状：穿透修复已模拟器实证（2026-12-15），根修法（容器 clickable(indication=null) 或 awaitEachGesture 只消费 down）在手势竞技场上对子件长按/双击的干扰语义未经真机回归，切换反而可能回归已修 bug；待真机走查展开态内子件长按/滑动后一并评估 (src: ai, 2026-12-16 设计评审评估结论)
+- [ ] [2026-12-16] (风险) (层:L2) (重:中) 跨仓契约 version_conflict 范围收窄（2026-12-16 核实）：仅远程 apply_ai_result 带 expected_version 时撞 conflict→failed（SeamTools intArg 透传）；本地管线回写 expectedVersion 默认 null 不校验 CAS（UpdateItemCommand 等全部默认 null）——原条目「本地管线回写与 apply_ai_result 抢 version」表述范围过宽已收窄。生产侧待办不变：远程任务 version_conflict 需宿主重读 version 重试或入队冻结版本语义 (src: ai, 2026-12-16 设计评审范围收窄核实)
+- [ ] [2026-12-16] (风险) (层:L3) (重:中) 队列心跳/reclaim 参数错位隐患：QueueConsumer 心跳 executor 创建了但需补读 :157+ 确认 scheduleAtFixedRate 是否真落地（若缺则心跳形同虚设）；即便存在 reclaim 30s 阈值与任务超时 60~600s 错位→转写任务允许跑 600s 但 reclaim 30s 就退回 pending，心跳缺失/延迟时长任务被误回收重跑（重跑再花最多 600s 循环放大）；reclaim 调用点都是单点触发非周期巡检 processing 卡死且无人切前后台时僵尸任务无限滞留 (src: ai, design-review)
+- [ ] [2026-12-16] (优化) (层:L1) (重:轻) debug-bridge.sh mktemp 临时文件清理仅 happy-path：system_ui 命令 mktemp 写 XML 后 python3 解析再 rm，中间 python3 抛非 ParseError 异常或脚本被中断 rm 不执行临时文件泄漏 /tmp；set -u 但无 trap EXIT 信号兜底；另 set_text matchIndex 缺口（多段编辑器定位不可靠）挂 40+ 天未兑现 (src: ai, design-review)
+- [ ] [2026-12-16] (优化) (层:L4) (重:轻) InboxPage 下拉刷新最小驻留 800ms 硬编码魔数：与 M3 指示器入场动画约 500ms 耦合但未引用常量；查询变慢 >800ms 时 delay 计算为 0 指示器立即消失用户看不到「刷新完成」反馈退化为转圈突然停；健壮做法=监听指示器动画状态回调或 refreshing=true 时独立协程计时 800ms 后再允许 false (src: ai, design-review)
+- [ ] [2026-12-16] (修复) (层:L2) (重:轻) snapshotTo 失败路径泄漏 .snap.part：Repository.kt catch 块只 close snap 连接不删 temp 文件，VACUUM INTO 成功但后续编辑/rename 失败时 .snap.part 残留；rename 失败也走 catch temp 同样泄漏；BackupSnapshotTest 三例全测成功路径零失败路径覆盖（无 failure injection） (src: ai, design-review)
+- [ ] [2026-12-16] (测试) (层:L4) (重:中) e2e 真机测试种子数据漂移未闭环：scripts/e2e/ui-cases/*.json 5+ 用例硬依赖设备预置种子（媒体面测试图片/T5.2 seed 等）但 ui-e2e.mjs 无 seed/setup 步骤完全依赖设备已有数据；instrumented test 装机 uninstall+install 清空 external files 种子消失→重装设备必挂；devlog 只说「已登记待办」未见闭环条目 (src: ai, design-review)
+- [ ] [2026-12-16] (风险) (层:L4) (重:轻) MathContent runCatching 降级成死代码：jlatexmath 0.1.0 对 frac{ 等非法输入静默容错不抛错→getOrNull() 恒非 null→「非法源码→等宽源码」degrade() 分支从未执行；12-07 已知情改钉测试但生产降级分支仍悬空，渲染失败真正出口不存在（库某天抛错才能兜） (src: ai, design-review)
+- [ ] [2026-12-16] (修复) (层:L1) (重:轻) McpHttpServer 头读取无长度上限：T4.9 修了 body 字节读但请求行/头仍走 readLine 无行长度/头总数上限（超长行无界累积内存 DoS 面）；soTimeout 90s 全局兜底掩盖任何「读不满」类新挂死（与刚修同形态触发面移到头部）；90s 同时是 sampling 反向窗口兜底改短会误伤参数耦合 (src: ai, design-review)
 
 - [ ] [2026-10-15] (优化)(层:L1)(重:轻) LLM 迁出遗留物清理：仓库样例 `updates/llm-manifest.json` 已无代码消费（self-update.md 该节已标退役）；用户设备上已下载的 ~1.5GB 模型文件成孤儿（不强制清理，M2 已知残留）——自更新「清理缓存」入口或下次发版时一并处理 (src: ai, 2026-10-15 文档漂移对账)
 
@@ -43,5 +54,4 @@ format: v3
 - [ ] [2026-10-09] (功能)(候)(层:L4)(重:轻) mermaid 在线载荷真机确认：pako（zlib+base64）若为 400 会自动退回明文 base64 重试一次——真机需确认哪种载荷实际生效，锁定后删掉另一条 (src: 2026-10-09 在线方案拍板)
 - [ ] [2026-10-09] (功能)(候)(层:L4)(重:轻) `lib/ui/mermaid_view.dart`（mermaid 在线渲染件）**已摘出渲染路径、零消费方**：用户拍板「加载好慢」改回代码块显示，组件保留待复用（在线方案完整）；与 rotary_dial / format_dial 同为「零业务语义待复用件」，长期无宿主则清偿 (src: 2026-10-09 mermaid 还原拍板)
 - [ ] (功能)(暂缓)(层:L1)(重:轻) 图文同分享文案修复（2026-10-09 移出 V2 二次收敛）：receive_sharing_intent 的 toJsonObject 只取 uri 丢文案（小红书/微博类图文帖）；需 fork 插件或自写 intent 解析——Android 原生层插件 fork 维护成本极高，延后待真实使用反馈再评估；goodshare epic 同名重复条目已于 2026-10-13 groom 销项，以本条为准 (src: v2-requirements §1.3 配套③ 移出拍板)
-- [ ] [2026-11-06] (风险)(层:L2)(重:中) 跨仓契约：本地管线回写与 apply_ai_result 抢 version，`version_conflict` 直接让 AI 任务 failed；测试侧已先等本条目本地任务终态消除噪声，生产侧需宿主重读 version 重试或入队冻结版本语义 (src: ai-e2e-pilot 真机验收)
 - [ ] [2026-11-06] (功能)(候)(层:L1)(重:轻) 公共包 app_debug_bridge 端口顺延协商 + goodhub 补 stateProvider/resetHandler/screenshotProvider 与手动 trigger action；现状靠宿主装配期互异端口 + 按包名发现 + 冷启动 catch-up 覆盖，接第三个 App 前再评估 (src: ai-e2e-pilot 跨仓移交件)

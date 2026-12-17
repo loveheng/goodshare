@@ -105,7 +105,7 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 - [composer] 序号标记删除后被复活：软键盘退格删 '2. 乙行' 的标记字符，标记删掉后立即复活，用户永远删不掉；且恢复重插与 IME 光标错位导致后续输入不显示 软键盘退格走 onValueChange（不触发 KeyEvent 按键门 segBackspaceAtStart），删标记字符后行变 plain，命中 ⑤格式退化自动恢复（不限删光场景）→ setLineKind 重插标记 → 无限复活 退化自动恢复加 isBlank 门禁（仅删光场景恢复空列表项，保留设计本意）；行内仍有文字的标记删除不恢复，用户可自由删标记。回归=logcat 退化恢复触发=0 (Ref: debug-bridge-e2e)
 
 - [composer] 选列表在已有行加两个空格：行尾出现 '-   '，多列表笔记持续堆积缩进空行（用户感知为全篇格式错乱） softNewline 列表行软换行插 "
-  " 两空格缩进（续行并入同一项的设计），而 setLineKindAction 对 "  " 续行 parseLine=PLAIN markerEnd=0，替换区为零 → "- "+缩进 原样残留 setLineKindAction 行首缩进并入替换区一并剥除+无变化判定计入缩进（indent==0 才早退）；回归钉子=ComposerDocKindTest 续行缩进三例 (Ref: debug-bridge-e2e)
+  " 两空格缩进（续行并入同一项的设计），而 setLineKindAction 对 "  " 续行 parseLine=PLAIN markerEnd=0，替换区为零 → "- "+缩进 原样残留 setLineKindAction 行首缩进并入替换区一并剥除+无变化判定计入缩进（indent==0 才早退）；回归钉子=ComposerDocKindTest 续行缩进三例（⚠ 2026-12-16 核实：该三例从未落盘——测试文件仅 5 例零续行缩进；且修复代码 setLineKindAction 已随行属性真相重构退役，现行 softNewline 插缩进路径无任何回归钉，待补） (Ref: debug-bridge-e2e)
 
 - [cli-dpr-coordinate] editor-smoke 偶发 FAIL+详情页语义漂移：同一 tap_text 卡片有时开编辑面板有时开详情页，语义 click 与指针行为看似不等价 debug-bridge.sh tap_text/tap_bounds 对语义 bounds 再乘 dpr 3.5——Flutter 期语义树给逻辑坐标，原生契约给物理像素（AI_INTEGRATION §5 禁再乘 dpr）；×3.5 后坐标打飞，歪打在记点什么…输入框上开面板，造成『指针开面板/语义开详情』假象 CLI 物理坐标直用；跨端迁移期凡带坐标换算的脚本必对齐新契约 §5。此前 lessons 的 aar-semantics-vs-pointer 结论作废（是本 bug 假象）：语义句柄与指针点击在卡片上行为一致=开详情 (Ref: cli-dpr-coordinate) (Ref: debug-bridge-e2e)
 

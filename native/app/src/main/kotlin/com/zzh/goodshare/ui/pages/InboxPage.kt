@@ -67,6 +67,9 @@ import com.zzh.goodshare.wiring.AppLifecycleHub
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
+/** 下拉刷新指示器最小驻留（ms）：M3 指示器入场动画约 500ms，留余量取 800（2026-11-24 实证）。 */
+private const val REFRESH_MIN_DWELL_MS = 800L
+
 /**
  * 全部 · 主列表（2026-09-30 改版；behavior/e4-home.md §3 逐字对位）：唯一内容列表页。
  * v18 双查询双列表（置顶区 + 主瀑布流）；搜索走全屏纯关键词页（T4.5——chips 10-03 拍板移除），
@@ -124,11 +127,13 @@ internal fun HomeInbox(
                 items = it
             } finally {
                 loading = false
-                // 下拉指示器最小驻留 800ms：M3 指示器入场动画约 500ms，查询 3ms 即回
-                // isRefreshing=false 会让图标卡在半入场态不退场（2026-11-24 实证）
+                // 下拉指示器最小驻留：M3 指示器入场动画约 500ms，查询 3ms 即回
+                // isRefreshing=false 会让图标卡在半入场态不退场（2026-11-24 实证）。
+                // 取 800ms 留入场动画余量；查询慢于该值时 delay 归 0、指示器立即退场
+                // （查询耗时已覆盖驻留语义，无额外等待必要）。
                 if (refreshing) {
                     val held = System.currentTimeMillis()
-                    kotlinx.coroutines.delay(maxOf(0, 800 - (held - startedAt)))
+                    kotlinx.coroutines.delay(maxOf(0, REFRESH_MIN_DWELL_MS - (held - startedAt)))
                     refreshing = false
                 }
             }

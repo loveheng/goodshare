@@ -130,6 +130,10 @@ class AiQueueGate(
             schedule(object : TimerTask() {
                 override fun run() {
                     memoryPressure = false
+                    // 恢复前再 reclaim 一次（2026-12-16 评审）：压力期间 stop() 只停轮询不中断
+                    // 进行中的 process，若有任务卡在 processing（压力触发时恰在跑），60s 后
+                    // 仅 start() 不回收会滞留；reclaim 把它退回 pending 交还续跑。
+                    repo.reclaimStaleTasks()
                     if (!consumer.isRunning) consumer.start()
                 }
             }, 60_000L)

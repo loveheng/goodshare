@@ -95,6 +95,7 @@ import com.zzh.goodshare.core.action.ActionException
 import com.zzh.goodshare.core.action.AiSessionCommand
 import com.zzh.goodshare.core.ai.AiSessionController
 import com.zzh.goodshare.core.ai.computeAiDiff
+import com.zzh.goodshare.core.ai.isAiTakeover
 import com.zzh.goodshare.ui.components.ToastAction
 import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.SupervisorJob
@@ -351,6 +352,21 @@ private fun DetailContent(
     LaunchedEffect(item) { aiSession.sync(item) }
     DisposableEffect(item.id) { onDispose { aiSession.dispose(); aiSettleScope.cancel() } }
     val latestItem by rememberUpdatedState(item)
+    // flush 失败兜底草稿 id（条目专属）：接管闭环写库失败时未落盘文本的唯一幸存者通道。
+    fun aiFlushDraftId(): String = "ai_flush_${item.id}"
+    /** flush 失败兜底判定（只读）：会话开启且当前文本相对接管快照有改 → 返回待救文本，
+     *  否则 null（未接管/会话已关 = 无手改可丢，不必兜底）。与 AiSessionController.evaluate
+     *  同口径：PENDING 基线=ai_revisions 最新条、RESTORED 基线=humanMdBaseline。 */
+    fun aiSessionTextFor(it: InboxItem): String? {
+        if (!aiSession.isOpen) return null
+        val current = editorText
+        val start = if (aiSession.phase == AiSessionPhase.restored) {
+            it.humanMdBaseline ?: ""
+        } else {
+            runCatching { AppGraph.repo.latestAiRevision(it.id!!) }.getOrNull() ?: (it.humanMd ?: "")
+        }
+        return if (isAiTakeover(current, start)) current else null
+    }
     fun flushAiSession() {
         // 退场强制落定（§8.3）：evaluate 以实时库态+实时文本判定——未接管（删回原样）
         // 会话保留、idle 相位空转；T4.9 简化版（pending 无条件闭环）由此退役。
@@ -358,8 +374,30 @@ private fun DetailContent(
             try {
                 aiSession.flush()
             } catch (e: Exception) {
-                // DEGRADE: flush 失败不阻断退场；状态文本 mismatch 由下次打开详情重读 DB 兜底
                 Log.w("DetailPage", "[DEGRADE] ai_session_flush_failed item=${latestItem.id}", e)
+                // flush 失败 ≠ 可丢：手改文本可能从未落库（DB 停旧 AI 版本，重读兜不住）。
+                // ① 重试接管闭环（与 AiSessionController.close 同语义：idle + 当前文本落库）
+                val text = latestItem?.let { aiSessionTextFor(it) }
+                var ok = false
+                if (text != null && latestItem != null) {
+                    try {
+                        AppGraph.handler.execute(
+                            AiSessionCommand(latestItem.id!!, phase = AiSessionPhase.idle, humanMd = text),
+                            vaultContext = latestItem.isVault,
+                        )
+                        ok = true
+                    } catch (e2: Exception) {
+                        Log.w("DetailPage", "[DEGRADE] ai_session_flush_retry_failed item=${latestItem.id}", e2)
+                    }
+                }
+                // ② 重试也失败（或无会话态可判）→ 条目专属草稿兜底，进编辑态时恢复提示
+                if (!ok && text != null && latestItem != null) {
+                    try {
+                        AppGraph.drafts.save(aiFlushDraftId(), latestItem.id!!, text)
+                    } catch (e3: Exception) {
+                        Log.e("DetailPage", "[DEGRADE] ai_flush_draft_save_failed item=${latestItem.id}", e3)
+                    }
+                }
             }
         }
     }
@@ -443,6 +481,14 @@ private fun DetailContent(
         scope.launch {
             if (!unlockIfLocked()) return@launch
             editorText = item.bodyText
+            // flush 失败兜底草稿恢复（§8.3 数据一致性）：接管闭环曾写库失败，未落盘手改版
+            // 存于条目专属草稿——恢复进编辑态并明示，防「重开只见旧 AI 版本」静默丢失。
+            val rescue = try { AppGraph.drafts.load(aiFlushDraftId()) } catch (_: Exception) { null }
+            if (rescue != null && rescue != item.bodyText) {
+                AppGraph.drafts.delete(aiFlushDraftId())
+                editorText = rescue
+                ToastManager.show("已恢复未保存的编辑内容", ToastKind.INFO)
+            }
             editing = true
         }
     }
@@ -458,6 +504,8 @@ private fun DetailContent(
             }
             val r = commands.run(UpdateItemCommand(id = it.id!!, humanMd = editorText), toastNote = false)
             if (r != null) {
+                // 落库成功即清 flush 失败兜底草稿（内容已进正库，草稿使命完成）
+                try { AppGraph.drafts.delete(aiFlushDraftId()) } catch (_: Exception) {}
                 ToastManager.show("已保存")
                 editing = false
             }

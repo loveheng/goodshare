@@ -33,6 +33,38 @@ class SpanCodecTest {
     }
 
     @Test
+    fun `拆段合并往返保留围栏区域`() {
+        // codeRuns 是行属性真相：拆段分配两侧、合并平移拼接，往返后区域须与原一致
+        val s = seedTextTruth("正文\n```dart\nint x = 1;\n```\n尾行")
+        assertEquals(1, s.codeRuns.size)
+        val (left, right) = splitQuickNoteSpansAt(s, s.codeRuns.single().start)
+        // 围栏区域整体落在右侧（拆点在开栏行首之前）
+        assertEquals(1, right.codeRuns.size)
+        assertEquals(0, right.codeRuns.single().start)
+        mergeQuickNoteSpansInto(left, right)
+        assertEquals(s.codeRuns, left.codeRuns, "合并后围栏区域须还原")
+        assertEquals(serializeTextTruthSpans(s), serializeTextTruthSpans(left), "落盘序列化须无损")
+    }
+
+    @Test
+    fun `拆段合并往返保留行内与围栏混合区域`() {
+        // 拆点落在围栏区域内部：两侧各得半区，合并=平移拼接（相邻两 run，与 listRuns 同语义）；
+        // 序列化按行扫描 codeRun 覆盖判定，相邻半区与单区域对每行覆盖等价 → 落盘无损。
+        val s = seedTextTruth("```\nab\ncd\n```")
+        val split = s.codeRuns.single().start + 3 // 落在围栏内部
+        val (left, right) = splitQuickNoteSpansAt(s, split)
+        assertEquals(1, left.codeRuns.size)
+        assertEquals(1, right.codeRuns.size)
+        mergeQuickNoteSpansInto(left, right)
+        assertEquals(
+            listOf(SpanCodeRun(0, 3), SpanCodeRun(3, 13)),
+            left.codeRuns,
+            "合并后得相邻两半区（平移拼接不重并）",
+        )
+        assertEquals(serializeTextTruthSpans(s), serializeTextTruthSpans(left), "落盘序列化须无损")
+    }
+
+    @Test
     fun `片段插入派生视图出列表`() {
         val target = seedTextTruth("开头\n")
         val frag = seedTextTruth("- 甲\n- [ ] 乙")
@@ -41,6 +73,28 @@ class SpanCodecTest {
         assertEquals(2, target.listRuns.size)
         assertEquals(SpanListKind.BULLET, target.listRuns[0].kind)
         assertEquals(SpanListKind.TODO, target.listRuns[1].kind)
+    }
+
+    @Test
+    fun `片段插入并入围栏区域`() {
+        // 导入含围栏片段：frag 的 codeRuns 须平移并入 target（行属性真相，导入即收口）
+        val target = seedTextTruth("开头\n")
+        val frag = seedTextTruth("```\ncode\n```")
+        insertSeededSpans(target, frag, target.plain.length)
+        assertEquals(1, target.codeRuns.size, "片段围栏并入")
+        assertEquals("开头\n".length, target.codeRuns.single().start, "平移 at 后落插入区")
+    }
+
+    @Test
+    fun `片段插入既有围栏随窗位移`() {
+        // target 已有围栏，在其后插入片段：既有 codeRuns 须随窗位移（old→new 随动）
+        val target = seedTextTruth("```\ncode\n```")
+        val frag = seedTextTruth("尾行")
+        val before = target.codeRuns.single()
+        insertSeededSpans(target, frag, target.plain.length)
+        val after = target.codeRuns.single()
+        assertEquals(before.start, after.start, "窗在区域后：区域不动")
+        assertEquals(before.end, after.end)
     }
 
     @Test

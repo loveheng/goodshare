@@ -87,9 +87,12 @@ class McpHttpServer(
                 val method = parts[0]
                 val path = parts[1]
                 val headers = mutableMapOf<String, String>()
+                var headerCount = 0
                 while (true) {
                     val h = readLine(ins) ?: break
                     if (h.isEmpty()) break
+                    // 头总数上限（防超多 header 无界累积；正常 MCP 客户端 <20）
+                    if (++headerCount > MAX_HEADER_COUNT) return
                     val idx = h.indexOf(':')
                     if (idx > 0) headers[h.substring(0, idx).trim().lowercase()] = h.substring(idx + 1).trim()
                 }
@@ -239,13 +242,16 @@ class McpHttpServer(
         }
     }
 
-    /** 字节级读一行（CRLF/LF 结尾，UTF-8 解码）——不做预读缓冲，保证后续 body 字节不被吞。 */
+    /** 字节级读一行（CRLF/LF 结尾，UTF-8 解码）——不做预读缓冲，保证后续 body 字节不被吞。
+     *  行长度上限 [MAX_LINE_BYTES]：超长行（请求行/头）直接断开连接，防无界累积内存（DoS 面）。
+     *  正常 MCP 请求行/头远小于此值。 */
     private fun readLine(ins: java.io.InputStream): String? {
         val buf = ArrayList<Byte>(64)
         while (true) {
             val b = ins.read()
             if (b < 0) return null
             if (b == '\n'.code) break
+            if (buf.size >= MAX_LINE_BYTES) return null // 超长行：按协议错误断开
             buf.add(b.toByte())
         }
         if (buf.isNotEmpty() && buf.last() == '\r'.code.toByte()) buf.removeAt(buf.size - 1)
@@ -301,6 +307,12 @@ class McpHttpServer(
         )
 
     companion object {
+        /** 请求行/头单行字节上限：正常 MCP 客户端远小于此值（请求行 <200B、头 <1KB）；
+         *  超限按协议错误断开连接，防超长行无界累积内存（DoS 面，2026-12-16 评审）。 */
+        private const val MAX_LINE_BYTES = 16 * 1024
+        /** 单请求头总数上限（防超多 header 无界累积；正常客户端 <20）。 */
+        private const val MAX_HEADER_COUNT = 100
+
         /** 仅放行本机来源（任意端口）；桌面客户端不带 Origin 不受影响。 */
         fun isAllowedOrigin(origin: String): Boolean {
             val host = try {

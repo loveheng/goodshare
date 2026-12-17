@@ -118,7 +118,12 @@ internal fun ComposerDoc.materializeNewlines(seg: NoteTextSeg, start: Int, inser
         if (inserted[i] != '\n') continue
         val k = start + i
         val local = k - base
-        if (local < 0 || local >= cur.spans.plain.length) continue
+        if (local < 0 || local >= cur.spans.plain.length) {
+            // 越界拆点（防御）：本 \\n 不拆段，但 base 必须推进到本拆点之后，否则后续
+            // 拆点 local 基于旧 base 级联错位（连续 \\n 粘贴等路径的潜伏缺口）。
+            base = k + 1
+            continue
+        }
         // 软键盘回车（IME 组合期）与多行粘贴都走本路：拆点所在行若是列表行，
         // 右段首行必须继承延续属性——否则软键盘回车不续项（真机 2026-11-28 用户报障）。
         val lineStart = lineStartAt(cur.spans.plain, local)
@@ -152,7 +157,11 @@ internal fun ComposerDoc.materializeNewlines(seg: NoteTextSeg, start: Int, inser
 }
 
 /** 列表 run 续行延伸（行属性版「续行吞入」）：紧跟列表 run 的 ≥2 空格缩进行并入该 run
- *  （凹槽按 run 首行画一次）。行属性真相下这是显式修补——旧模型靠 deriveLineRuns 重解。 */
+ *  （凹槽按 run 首行画一次）。行属性真相下这是显式修补——旧模型靠 deriveLineRuns 重解。
+ *  ⚠ 已知限制（2026-12-16 评审留痕，待后续轮收敛）：startsRun 要求 run.start 与行首
+ *  **精确相等**，窗交叠重 snap（SpanAdjust winEnd 锚）产出的 run 若 start 差 1 即失配
+ *  → 该行属性被静默吞出 out；且每次文本变更 adjust+extend 对同一 listRuns 做两套
+ *  真值判定，双重真相未收敛。修法方向=run 锚点容差匹配或统一单点真值判定。 */
 internal fun extendListContinuations(spans: QuickNoteSpans) {
     if (spans.listRuns.isEmpty()) return
     val runs = spans.listRuns.sortedBy { it.start }.toMutableList()
@@ -168,7 +177,9 @@ internal fun extendListContinuations(spans: QuickNoteSpans) {
             runIdx++
             continue
         }
-        if (line.startsWith("  ") && line.isNotBlank() && current != null) {
+        // 续行吞并放宽为任意前导空白（≥1 空格或 Tab）：markdown 嵌套续行 4 空格/Tab 合法，
+        // 只认 2 空格会在 4 空格续行处断 run 致有序组断组归零、落盘序号重排错误（2026-12-16 修复）。
+        if (line.isNotBlank() && (line[0] == ' ' || line[0] == '\t') && current != null) {
             current = SpanListRun(current.start, l.end, current.kind, current.done)
             out[out.size - 1] = current
         } else {
@@ -196,6 +207,11 @@ fun ComposerDoc.imeBackspaceOutdentCaret(
     } ?: oldPlain.length
     if (oldPlain.getOrNull(d) != '\n') return null
     val itemStart = d + 1
+    // 空项防御（对照 emptyItemLineStartAt 行体非空口径）：被删 \n 的下一行行体必为空，
+    // 否则是「普通删换行合并两行」而非空项退格——防粘贴含 \n 文本后光标落列表项前行尾
+    // 按 DEL 被误路由出列（零宽 run 残留 + 特定光标位的叠加误判）。
+    val nextLineEnd = oldPlain.indexOf('\n', itemStart).let { if (it < 0) oldPlain.length else it }
+    if (nextLineEnd > itemStart) return null // 下一行行体非空 → 普通删 \n
     return if (seg.spans.listRuns.any { it.start == itemStart && it.end == itemStart && it.kind != SpanListKind.QUOTE }) {
         itemStart
     } else {

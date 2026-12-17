@@ -26,7 +26,7 @@ last-merge: 2026-11-26
 - InboxPage 置顶迁移 LazyGrid 快照错位 IndexOutOfBounds → items List 重载+稳定 key
 - 格式面板锚定 align(BottomCenter) 缺失盖正文；面板布局拍板单排横滚（两排方案已否：破坏交互+占面积；B 半露右缘=可拖动提示）+右缘 16dp 渐隐
 - 撤销无效果：反射 applyFrom 重建段 id 而 LazyColumn 无重组触发 → rebuildTick 可观测递增 + key(tick) 包裹 LazyColumn（代价=撤销后滚动位重置）
-- 列表/待办：①续行缩进并入 setLineKindAction 替换区（双空格残留修复，ComposerDocKindTest 7/7）②IME 路径 ⑤格式退化自动恢复整体移除（标记复活根因；空列表项保留靠双回车退列+行首退格出列）③IME 回车=\n 文本提交不经按键门 → onSegValueChange 识别纯换行插入路由 enterOnListLine 续标记
+- 列表/待办：①续行缩进并入 setLineKindAction 替换区（双空格残留修复，ComposerDocKindTest 7/7——⚠ 2026-12-16 核实：该 7/7 不实，测试文件仅 5 例且零续行缩进钉；setLineKindAction 已随重构退役，现行路径无回归钉待补）②IME 路径 ⑤格式退化自动恢复整体移除（标记复活根因；空列表项保留靠双回车退列+行首退格出列）③IME 回车=\n 文本提交不经按键门 → onSegValueChange 识别纯换行插入路由 enterOnListLine 续标记
 - 文字不渲染（paint 滞后）：buildSpanAnnotatedString 隐藏区间端点未入边界集 → 无 inline run 行整体透明；补 cuts.add(hidden 端点) 一处
 - 键盘遮罩：非 App bug——系统 IME insets 动画卡死中间帧（Gboard/KP2A 同现，dumpsys leash 实证），用户侧重启设备复位
 - 保险箱条目详情打不开：DetailPage.reload byId 缺 includeVault=true；首页刷新 3ms 即回卡 M3 半入场态 → 最小驻留 800ms；置顶区 FullLine Spacer 空缺移除

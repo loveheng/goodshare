@@ -151,9 +151,19 @@ class QueueConsumer(
         }
 
         // 心跳：端侧 AI 任务可能耗时较长，每 5s 刷新 updated_at，避免被 reclaimStaleTasks 误判为僵尸任务。
+        // ⚠ 2026-12-16 修复：此前 executor 创建后从未 schedule（死代码）——长任务（转写 600s）
+        // updated_at 停在认领时刻，reclaim 30s 阈值下任何回收触发点（前台 resume/内存压力）
+        // 都会误回收重跑（循环放大）。现真正调度，reclaim 阈值随之收紧到 30s 安全区间。
         val heartbeat = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "queue-heartbeat").apply { isDaemon = true }
         }
+        heartbeat.scheduleAtFixedRate({
+            try {
+                repo.touchTask(taskId)
+            } catch (_: Exception) {
+                // 心跳刷新失败不阻断主流程（下次 tick 重试；任务真死由 reclaim 兜底）
+            }
+        }, 5, 5, TimeUnit.SECONDS)
         try {
             val input = ReconstructInput(
                 itemId = item.id!!,

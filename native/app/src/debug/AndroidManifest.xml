@@ -3,6 +3,10 @@
      的 .test 包——部分设备上 instrumentation 进程在主包，启动 .test 包活动会报
      "Intent in process X resolved to different process X.test"（2026-11-29 PLQ110 实证）。 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- e2e 种子自动化（seed-ui-items.mjs）需直读 /sdcard 测试图：debug 变体专用，
+         release 不含。main 无存储权限声明——生产摄入靠发送方 FLAG_GRANT（content://）。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <application>
         <activity
             android:name="androidx.activity.ComponentActivity"

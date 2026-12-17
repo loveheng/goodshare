@@ -140,9 +140,29 @@ class ShareIntakeProcessor(
                     )
                 } else {
                     // 复制路径：图片/音频（分型直存恒走）+ PDF（恒走）+ 引用模式关闭时全部附件。
-                    // 源文件失效（如临时 URI 已被回收）则丢弃该附件。
+                    // 复制失败（如临时 URI 已被回收）：引用模式下**不静默丢弃**——按拍板
+                    // （附件引用模式 2026-10-02「失败源走迁移清单页兜底即可」）收 ref，由
+                    // 迁移清单页列出（源恢复可达可转 owned，不可达显示失效组），收集事实
+                    // 不丢失；PDF「一律持有」拍板（content-pipeline §6）的源失效场景同由本
+                    // 兜底承接。引用模式关闭 = 用户显式拒绝 ref 态，维持丢弃（实然照录）。
                     val saved = ports.copyToAppDir(f.path)
-                    if (saved == null) continue
+                    if (saved == null) {
+                        if (referenceMode) {
+                            ports.persistUri(f.path)
+                            handler.execute(
+                                CollectCommand(
+                                    itemType = t,
+                                    sourceApp = ShareIntake.SOURCE_APP,
+                                    humanTitle = ShareIntake.baseName(f.path),
+                                    rawFilePath = f.path,
+                                    attachState = InboxItem.ATTACH_REF,
+                                    aspectRatio = aspect,
+                                    mediaDurationMs = durationMs,
+                                ),
+                            )
+                        }
+                        continue
+                    }
                     handler.execute(
                         CollectCommand(
                             itemType = t,

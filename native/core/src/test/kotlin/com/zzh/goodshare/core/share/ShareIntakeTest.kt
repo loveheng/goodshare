@@ -176,9 +176,23 @@ class ShareIntakeTest {
     }
 
     @Test
-    fun `复制失败（源失效）→ 丢弃该附件不报错（owned 路径 continue）`() {
+    fun `复制失败（源失效）→ 引用模式收 ref 走迁移清单兜底不静默丢弃`() {
+        // 2026-12-16 评审修复：原行为「continue 丢弃」与拍板（附件引用模式 2026-10-02
+        // 「失败源走迁移清单页兜底即可」）冲突——改为收 ref，收集事实不丢失。
         intake.handle(listOf(SharedPayload(SharedKind.IMAGE, "/nonexistent/gone.jpg", mimeType = "image/jpeg")))
-        assertEquals(0, repo.list().size)
+        val items = repo.list()
+        assertEquals(1, items.size, "失败源按 ref 收录，收集事实不丢失")
+        assertEquals(InboxItem.ATTACH_REF, items.single().attachState)
+        assertEquals("/nonexistent/gone.jpg", items.single().rawFilePath, "ref 路径=源 URI 原样")
+        assertEquals(1, ports.persisted.size, "摄入时即刻尝试持久化读权限")
+    }
+
+    @Test
+    fun `复制失败且引用模式关闭 → 维持丢弃（用户显式拒绝 ref 态）`() {
+        val handler2 = ItemActionHandler(repo)
+        val noRef = ShareIntakeProcessor(handler2, TextCollector(handler2, MapPrefs()), ports, referenceMode = false)
+        noRef.handle(listOf(SharedPayload(SharedKind.IMAGE, "/nonexistent/gone.jpg", mimeType = "image/jpeg")))
+        assertEquals(0, repo.list().size, "引用模式关闭时复制失败维持丢弃")
     }
 
     @Test

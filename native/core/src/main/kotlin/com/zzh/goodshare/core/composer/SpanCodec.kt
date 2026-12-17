@@ -23,9 +23,9 @@ fun quickNoteLineRangeAt(s: QuickNoteSpans, caret: Int): Pair<Int, Int>? {
 fun quickNoteListRunAt(s: QuickNoteSpans, lineStart: Int): SpanListRun? =
     s.listRuns.firstOrNull { it.start == lineStart }
 
-/** 在 [offset] 拆段（媒体插入用）：runs/levels 按区间分配到两侧。
+/** 在 [offset] 拆段（媒体插入用）：runs/levels/lists/codeRuns 按区间分配到两侧。
  *  行级 run 被拆时：档位留**上侧**（与回车语义一致）；offset 恰在行首 → 档位随原行（下侧）走。
- *  codeRuns 不拆（派生视图，两侧重派生时重建）。 */
+ *  codeRuns 同维拆（行属性真相，与 merge/insert 同收——媒体往返围栏不丢域）。 */
 fun splitQuickNoteSpansAt(s: QuickNoteSpans, offsetRaw: Int): Pair<QuickNoteSpans, QuickNoteSpans> {
     val offset = offsetRaw.coerceIn(0, s.plain.length)
     val leftLevels = mutableListOf<SpanLevelRun>()
@@ -88,19 +88,22 @@ fun splitQuickNoteSpansAt(s: QuickNoteSpans, offsetRaw: Int): Pair<QuickNoteSpan
     return left to right
 }
 
-/** 相邻文本段拼接（删媒体合并用）：[b] 追加进 [a]，runs/levels/lists 平移 b 侧坐标。 */
+/** 相邻文本段拼接（删媒体合并用）：[b] 追加进 [a]，runs/levels/lists/codeRuns 平移 b 侧
+ *  坐标。codeRuns 同维平移（行属性真相，split 侧已拆——合并侧必须同收，否则媒体往返后
+ *  围栏区域坐标失效、serializeTextTruthSpans 围栏检测丢域）。 */
 fun mergeQuickNoteSpansInto(a: QuickNoteSpans, b: QuickNoteSpans) {
     val d = a.plain.length
     a.plain += b.plain
     a.runs.addAll(b.runs.map { r -> InlineRun(r.start + d, r.end + d, r.mark, r.url) })
     a.levelRuns.addAll(b.levelRuns.map { r -> SpanLevelRun(r.start + d, r.end + d, r.level) })
     a.listRuns.addAll(b.listRuns.map { r -> SpanListRun(r.start + d, r.end + d, r.kind, r.done) })
+    a.codeRuns.addAll(b.codeRuns.map { r -> SpanCodeRun(r.start + d, r.end + d) })
 }
 
 /** 把已解析的片段 [frag] 插入 [target]（替换 [at, replaceEnd) 区间），全维度合并
- *  runs/levels/lists 坐标——「导入 md」弹框专用：剪贴板文本 → seedTextTruth → 插入
- *  当前段光标处（或替换选区）。行级/列表 runs 直接按 old→new 文本全量重 snap；调用方
- *  随后须 deriveLineRuns（adjust* 只搬既有 run、从不新建，片段带来的新行身份只能靠派生）。 */
+ *  runs/levels/lists/codeRuns 坐标——「导入 md」弹框专用：剪贴板文本 → seedTextTruth → 插入
+ *  当前段光标处（或替换选区）。行级/列表 runs 按 old→new 文本全量重 snap；codeRuns 同窗
+ *  随动（adjustQuickNoteCodeRuns）+ 片段侧平移并入（围栏是行属性真相，导入即须收口）。 */
 fun insertSeededSpans(target: QuickNoteSpans, frag: QuickNoteSpans, at: Int, replaceEndRaw: Int = -1) {
     val replaceEnd = (if (replaceEndRaw < 0) at else replaceEndRaw).coerceIn(at, target.plain.length)
     val insertLen = frag.plain.length
@@ -123,6 +126,13 @@ fun insertSeededSpans(target: QuickNoteSpans, frag: QuickNoteSpans, at: Int, rep
     target.listRuns.clear()
     target.listRuns.addAll(existingLists)
     target.listRuns.addAll(frag.listRuns.map { r -> SpanListRun(r.start + at, r.end + at, r.kind, r.done) })
+
+    // codeRuns 同窗随动（既有围栏按 old→new 位移/延展）+ 片段围栏平移 at 并入
+    val oldText = target.plain
+    val existingCodes = adjustQuickNoteCodeRuns(target.codeRuns, oldText, newPlain)
+    target.codeRuns.clear()
+    target.codeRuns.addAll(existingCodes)
+    target.codeRuns.addAll(frag.codeRuns.map { r -> SpanCodeRun(r.start + at, r.end + at) })
     target.plain = newPlain
 }
 

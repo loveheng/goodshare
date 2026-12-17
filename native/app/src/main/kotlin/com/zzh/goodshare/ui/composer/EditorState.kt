@@ -56,7 +56,16 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
     var onPendingTagsChanged: ((List<String>) -> Unit)? = null
     var pendingTags: List<String> = emptyList()
 
-    /** 段值镜像（spans 即真相：text/selection 从引擎读）。 */
+    /** 段值镜像（spans 即真相：text/selection 从引擎读）。
+     *
+     *  ⚠ 镜像层收敛评估（2026-12-16 评审留痕，待后续轮专项）：onSegValueChange 经 11-26→
+     *  12-15 四轮 IME 竞态修复后已堆叠四层差异条件（退格路由/回车门 diff 锚/applyTextEdit/
+     *  本镜像 when），每修一个 bug 加一个条件而非收敛单一真相源。已知漏网：①composition 期
+     *  拆段分叉后 segValues 残留指向不存在区间的 compositionRange（文本一致跳过回写）；
+     *  ②reflect 全量重刷所有存活段，他段若在 IME 组合期会被 mirrorOf 静默清 composition。
+     *  收敛方向=引擎 EditOutcome 显式携带「本段需 UI 回写」标记（结构变更/程序化移光标置位），
+     *  镜像层只按标记回写、不再靠文本/选区差异猜测；前置条件=app 侧镜像层测试面（当前零覆盖，
+     *  12 个 composer 测试全在 :core 引擎层）。 */
     fun mirrorOf(seg: NoteTextSeg): TextFieldValue = TextFieldValue(
         text = seg.spans.plain,
         selection = TextRange(

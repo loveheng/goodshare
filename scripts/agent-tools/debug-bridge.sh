@@ -474,6 +474,7 @@ print(f'{hit[0]} {hit[1]}')
     # stdin 读脚本，若同时管道喂 XML 则争抢 stdin，sys.stdin.read() 读到空
     # （2026-11-05 真机实证「no element found」根因）。
     XMLF="$(mktemp -t gh_wd_XXXXXX.xml)"
+    trap 'rm -f "$XMLF"' EXIT   # 信号/异常兜底清理（happy-path 之外也保证不泄漏 /tmp）
     printf '%s' "$XML" > "$XMLF"
     python3 - "$SU_SUB" "$XMLF" <<'PY'
 import sys, json, xml.etree.ElementTree as ET

@@ -996,6 +996,14 @@ class Repository(
             } catch (_: Exception) {
                 // 主异常优先
             }
+            // 失败路径清理半成品快照（2026-12-16 评审）：VACUUM INTO 成功但后续编辑/rename
+            // 失败时 .snap.part 残留文件系统；多次失败累积占用存储。rename 成功路径 temp
+            // 已转正无需清理，此处只删仍存在的临时文件。
+            try {
+                if (temp.exists()) temp.delete()
+            } catch (_: Exception) {
+                // 清理失败不吞主异常（下次成功导出会先删旧 temp，:947）
+            }
             throw e
         }
     }

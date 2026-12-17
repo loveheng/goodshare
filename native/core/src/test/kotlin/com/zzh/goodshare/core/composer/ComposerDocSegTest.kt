@@ -259,4 +259,74 @@ class ComposerDocSegTest {
         assertEquals(1, doc.segs.size)
         assertEquals("甲\n", seg.spans.plain)
     }
+
+    // ---- softNewline 缩进续行（lessons 2026-11-27 双空格残留 bug 的真实回归钉；
+    //      旧钉「ComposerDocKindTest 续行缩进三例」核实从未落盘，此处补实） ----
+
+    @Test
+    fun `软换行列表行插两空格缩进且续行并入同一项`() {
+        val doc = ComposerDoc(listOf(listOf("t", "- 甲")))
+        val seg = lastText(doc)
+        doc.softNewline(seg, TextValue("甲", 1, 1)) // 列表行行尾软换行
+        assertEquals("甲\n  ", seg.spans.plain, "列表行软换行插 \\n+2 空格缩进（plain 零标记）")
+        assertEquals(1, doc.segs.size, "软换行不拆段")
+        // 续行吞并：缩进行并入同一 list run，序列化仍单项（双空格残留 bug 的反向钉）
+        val s = seedTextTruth(serializeTextTruthSpans(seg.spans))
+        assertEquals(1, s.listRuns.size, "续行并入同一项不新建 run")
+        assertEquals(SpanListKind.BULLET, s.listRuns[0].kind)
+    }
+
+    @Test
+    fun `软换行正文行只插换行无缩进`() {
+        val doc = ComposerDoc(listOf(listOf("t", "甲")))
+        val seg = lastText(doc)
+        doc.softNewline(seg, TextValue("甲", 1, 1)) // 正文行软换行
+        assertEquals("甲\n", seg.spans.plain, "正文行软换行不插缩进")
+        assertEquals(1, doc.segs.size)
+        assertTrue(seg.spans.listRuns.isEmpty(), "正文行软换行不产生列表属性")
+    }
+
+    // ---- 2026-12-16 评审防御回归钉（imeBackspace 歧义 / extendList 缩进 / materializeNewlines 越界） ----
+
+    @Test
+    fun `IME退格删非空项间换行不误路由出列`() {
+        // 反向钉（2026-12-16 评审 #3）：被删 \n 的下一行行体非空 = 普通删换行合并，
+        // 不得命中空项退格——防粘贴含 \n 文本后光标落列表项前行尾按 DEL 被误路由。
+        val doc = ComposerDoc(listOf(listOf("t", "甲")))
+        val seg = lastText(doc)
+        doc.activeSegId = seg.id
+        type(doc, seg, "甲\n- 乙") // 行 2 有内容列表项（非零宽空项）
+        // 光标落行 1 行尾（caret=1），DEL 删的是甲与- 乙之间的 \n
+        val oldPlain = "甲\n- 乙"
+        val next = TextValue("甲- 乙", 1, 1, -1, -1)
+        assertEquals(null, doc.imeBackspaceOutdentCaret(seg, oldPlain, next), "下一行行体非空不命中空项退格")
+    }
+
+    @Test
+    fun `四空格缩进续行并入同一有序项`() {
+        // 2026-12-16 评审 #6a：markdown 嵌套续行 4 空格合法——seedTextTruth 已正确吞入
+        // （首 run 延伸过续行），extendListContinuations 的 2 空格硬编码是冗余路径的
+        // 防御不一致（行为已由 seed 层保证正确）；本钉守住「续行不断 run」语义。
+        val s = seedTextTruth("1. 甲\n    续\n2. 乙\n")
+        assertEquals(2, s.listRuns.size, "4 空格续行并入同一项不新建 run")
+        assertEquals(7, s.listRuns[0].end, "首 run 延伸过 4 空格续行（不断组）")
+        assertEquals(8, s.listRuns[1].start, "次项独立成 run")
+        val ordinals = quickNoteOrderedOrdinals(s.listRuns)
+        assertEquals(1, ordinals[s.listRuns[0].start], "首项序号 1")
+        assertEquals(2, ordinals[s.listRuns[1].start], "次项序号 2（续行不断组）")
+    }
+
+    @Test
+    fun `多行粘贴段首连续换行不级联错位`() {
+        // 2026-12-16 评审 #5：materializeNewlines 越界拆点须推进 base，否则后续拆点
+        // local 基于旧 base 级联错位（连续 \n 粘贴的潜伏缺口）。
+        val doc = ComposerDoc(listOf(listOf("t", "乙")))
+        val seg = lastText(doc)
+        doc.activeSegId = seg.id
+        type(doc, seg, "\n甲\n乙") // 段首粘贴前导 \n 的多行文本
+        assertEquals(3, doc.segs.size, "两个 \\n 各拆一段：空段/甲/乙")
+        assertEquals("", (doc.segs[0] as NoteTextSeg).spans.plain, "首段=空行保留")
+        assertEquals("甲", (doc.segs[1] as NoteTextSeg).spans.plain)
+        assertEquals("乙", (doc.segs[2] as NoteTextSeg).spans.plain)
+    }
 }
