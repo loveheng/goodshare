@@ -739,10 +739,64 @@ private fun TemplateSelectorSheet(item: InboxItem, commands: DetailCommands, onC
 private fun InspirationCard(item: InboxItem, commands: DetailCommands) {
     val scope = rememberCoroutineScope()
     var showSheet by remember { mutableStateOf(false) }
+    var rewriting by remember { mutableStateOf(false) }
+    var rewritePreview by remember { mutableStateOf<String?>(null) }
+    var generating by remember { mutableStateOf(false) }
+    var genPreview by remember { mutableStateOf<String?>(null) }
     val text = item.inspirationMd?.trim().orEmpty()
 
     SectionLegendCard(title = "灵感", actions = {
+        TextButton(
+            onClick = {
+                if (!generating) {
+                    generating = true
+                    scope.launch {
+                        val r = try {
+                            withContext(Dispatchers.IO) {
+                                InstantTools.generateInspirationForUi(item) { p ->
+                                    AppGraph.mcpEngine.reverseRequest("sampling/createMessage", p)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            InstantSummaryResult("sampling_failed", null, e.message ?: "sampling 反向请求失败")
+                        }
+                        generating = false
+                        when {
+                            r.status == "ok" && !r.summaryMd.isNullOrBlank() ->
+                                genPreview = r.summaryMd!!.trim()
+                            else -> ToastManager.show(r.hint ?: "生成失败", ToastKind.ERROR)
+                        }
+                    }
+                }
+            },
+            enabled = !generating,
+        ) { Text(if (generating) "生成中…" else "生成灵感") }
         if (text.isNotEmpty()) {
+            TextButton(
+                onClick = {
+                    if (!rewriting) {
+                        rewriting = true
+                        scope.launch {
+                            val r = try {
+                                withContext(Dispatchers.IO) {
+                                    InstantTools.rewriteByRemarkForUi(text, item) { p ->
+                                        AppGraph.mcpEngine.reverseRequest("sampling/createMessage", p)
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                InstantSummaryResult("sampling_failed", null, e.message ?: "sampling 反向请求失败")
+                            }
+                            rewriting = false
+                            when {
+                                r.status == "ok" && !r.summaryMd.isNullOrBlank() ->
+                                    rewritePreview = r.summaryMd!!.trim()
+                                else -> ToastManager.show(r.hint ?: "改写失败", ToastKind.ERROR)
+                            }
+                        }
+                    }
+                },
+                enabled = !rewriting,
+            ) { Text(if (rewriting) "改写中…" else "改写正文") }
             IconButton(onClick = { showSheet = true }, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Outlined.Edit, contentDescription = "编辑灵感", tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -761,6 +815,59 @@ private fun InspirationCard(item: InboxItem, commands: DetailCommands) {
             )
         } else {
             SelectionContainer { Text(text, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
+    rewritePreview?.let { preview ->
+        ModalBottomSheet(onDismissRequest = { rewritePreview = null }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Insets.lg.dp)
+                    .padding(bottom = Insets.xl.dp),
+            ) {
+                Text("按灵感改写正文（预览）", style = MaterialTheme.typography.titleSmall)
+                RichTextView(markdown = preview, shrinkWrap = true)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { rewritePreview = null }) { Text("忽略") }
+                    Button(onClick = {
+                        scope.launch {
+                            // NonCancellable：灵感卡在 LazyColumn 中可随滚动离组取消 scope——用户已显式确认采用，写库必须完成
+                            withContext(kotlinx.coroutines.NonCancellable) {
+                                // 采用：update_item 回写正文（与 MCP update_item 同 patch 通道，乐观锁由动作层兜）
+                                val r = commands.run(UpdateItemCommand(id = item.id!!, humanMd = preview))
+                                if (r != null) ToastManager.show("已按灵感改写正文")
+                                rewritePreview = null
+                            }
+                        }
+                    }) { Text("采用") }
+                }
+            }
+        }
+    }
+    genPreview?.let { preview ->
+        ModalBottomSheet(onDismissRequest = { genPreview = null }) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Insets.lg.dp)
+                    .padding(bottom = Insets.xl.dp),
+            ) {
+                Text("AI 生成灵感（预览）", style = MaterialTheme.typography.titleSmall)
+                Text(preview, style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { genPreview = null }) { Text("忽略") }
+                    Button(onClick = {
+                        scope.launch {
+                            // 采用：inspirationMd 回写（已有灵感时确认后覆盖；写库 NonCancellable——确认过的写不随卡片离组丢失）
+                            withContext(kotlinx.coroutines.NonCancellable) {
+                                val r = commands.run(UpdateItemCommand(id = item.id!!, inspirationMd = preview))
+                                if (r != null) ToastManager.show("已生成灵感")
+                                genPreview = null
+                            }
+                        }
+                    }) { Text("采用") }
+                }
+            }
         }
     }
     if (showSheet) {

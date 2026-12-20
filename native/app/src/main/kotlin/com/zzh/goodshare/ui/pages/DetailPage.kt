@@ -287,6 +287,9 @@ private fun DetailContent(
                 } catch (e: ActionException) {
                     ToastManager.show(e.message ?: "操作失败", ToastKind.ERROR)
                     return null
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // 组合离组等正常取消不是业务失败：向上传播中止，不得伪造「操作失败」toast
+                    throw e
                 } catch (e: Exception) {
                     android.util.Log.e("vault-detail-bug", "command failed", e)
                     ToastManager.show("操作失败：${e.message}", ToastKind.ERROR)

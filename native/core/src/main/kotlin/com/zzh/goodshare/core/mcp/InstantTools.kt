@@ -22,6 +22,23 @@ object InstantPrompts {
     fun userPrompt(item: InboxItem, body: String): String =
         "请为以下内容生成一段简洁准确的中文摘要（200 字左右，概括核心内容与关键结论）：\n\n" +
             "条目标题：${item.humanTitle ?: "（无）"}\n\n正文：\n$body"
+
+    /** 按备注（灵感）改写正文 prompt：与摘要 prompt 同住单一出处，禁各自复制。 */
+    val REWRITE_SYSTEM =
+        "你是中文编辑引擎。严格按照用户备注的要求改写给定正文，直接输出改写后的完整正文，" +
+            "不要输出解释、前言或代码块包裹。备注与正文冲突时以备注为准。"
+
+    fun rewriteUserPrompt(remark: String, item: InboxItem, body: String): String =
+        "请按照以下备注改写正文（保留正文中合法的 Markdown 结构与图片/媒体占位）：\n\n" +
+            "备注：$remark\n\n条目标题：${item.humanTitle ?: "（无）"}\n\n正文：\n$body"
+
+    /** AI 生成灵感 prompt：与摘要/改写 prompt 同住单一出处，禁各自复制。 */
+    val INSPIRATION_SYSTEM =
+        "你是灵感助手。根据给定条目内容生成一段用户的灵感备注：这个内容带来的启发、可以延伸的想法或使用点子，" +
+            "50 字以内，口语化、可直接采用，直接输出灵感文字本身，不要输出解释、前言或代码块包裹。"
+
+    fun inspirationPrompt(item: InboxItem, body: String): String =
+        "请为以下条目生成一段灵感备注：\n\n条目标题：${item.humanTitle ?: "（无）"}\n\n正文：\n$body"
 }
 
 /** sampling 反向请求的结果三态（与 ai_suggest_tags 结构化 status 同口径）：
@@ -272,6 +289,52 @@ class InstantTools {
                 pool = "instant",
                 sampling = sampling,
                 maxTokens = 1024,
+            ).join()) {
+                is SamplingReply.Ok -> InstantSummaryResult("ok", r.value, null)
+                is SamplingReply.Quota -> InstantSummaryResult(r.status, null, r.hint)
+                is SamplingReply.Failed -> InstantSummaryResult(r.status, null, r.hint)
+            }
+        }
+
+        /** 详情页「AI 生成灵感」UI 消费端口：与 summarizeNowForUi 同 proxy/同 4000 截断/
+         *  同发射前判定（单一事实源）。sampling 通道与同步阻塞语义同上；正文与标题全空才拒。 */
+        fun generateInspirationForUi(item: InboxItem, sampling: ((Map<String, Any?>) -> Any?)?): InstantSummaryResult {
+            val body = item.bodyText
+            if (body.trim().isEmpty() && item.humanTitle.isNullOrBlank()) {
+                return InstantSummaryResult("no_content", null, "条目无内容，无从生成灵感")
+            }
+            if (sampling == null) {
+                return InstantSummaryResult("sampling_unavailable", null, "sampling 通道不可用（宿主未连入）")
+            }
+            return when (val r = proxy.run(
+                systemPrompt = InstantPrompts.INSPIRATION_SYSTEM,
+                userPrompt = InstantPrompts.inspirationPrompt(item, body),
+                pool = "instant",
+                sampling = sampling,
+                maxTokens = 512,
+            ).join()) {
+                is SamplingReply.Ok -> InstantSummaryResult("ok", r.value, null)
+                is SamplingReply.Quota -> InstantSummaryResult(r.status, null, r.hint)
+                is SamplingReply.Failed -> InstantSummaryResult(r.status, null, r.hint)
+            }
+        }
+
+        /** 详情页「按灵感（备注）改写正文」UI 消费端口：与 summarizeNowForUi 同 proxy/同 4000
+         *  截断/同发射前判定（单一事实源，禁各自复制）。sampling 通道与同步阻塞语义同上。 */
+        fun rewriteByRemarkForUi(remark: String, item: InboxItem, sampling: ((Map<String, Any?>) -> Any?)?): InstantSummaryResult {
+            val body = item.bodyText
+            if (body.trim().isEmpty()) {
+                return InstantSummaryResult("no_content", null, "条目无正文（如未 OCR 的图片/未转写的音频），无法改写")
+            }
+            if (sampling == null) {
+                return InstantSummaryResult("sampling_unavailable", null, "sampling 通道不可用（宿主未连入）")
+            }
+            return when (val r = proxy.run(
+                systemPrompt = InstantPrompts.REWRITE_SYSTEM,
+                userPrompt = InstantPrompts.rewriteUserPrompt(remark, item, body),
+                pool = "instant",
+                sampling = sampling,
+                maxTokens = 2048,
             ).join()) {
                 is SamplingReply.Ok -> InstantSummaryResult("ok", r.value, null)
                 is SamplingReply.Quota -> InstantSummaryResult(r.status, null, r.hint)
