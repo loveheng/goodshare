@@ -70,9 +70,11 @@ class McpBinderService : GoodHubPluginService(SERVER_ID, SERVER_TITLE) {
 
     override fun onDestroy() {
         super.onDestroy()
-        Log.w(TAG, "onDestroy（引擎 dispose：executor 停 + 订阅清）")
-        engine?.dispose()
-        engine = null
+        // 进程级单例引擎不随 service 销毁 dispose：McpEngineHost 返回 AppGraph 单例，
+        // dispose 杀掉的 asyncExecutor/订阅无法重建（Android 可因内存压力随时销毁
+        // service 而进程存活）。重连后 handleJsonRpc 复用旧实例即 RejectedExecution。
+        // 单例生命周期随进程；引擎真正退役在 AppGraph 进程级路径。
+        Log.i(TAG, "onDestroy（单例引擎保留——executor/订阅随进程存活）")
     }
 
     companion object {

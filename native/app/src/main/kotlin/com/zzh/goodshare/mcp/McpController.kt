@@ -77,15 +77,23 @@ class McpController(private val context: Context) {
             shutdown()
             return lastError
         }
-        ForegroundCoordinator.acquire(
-            context,
-            ForegroundKeys.MCP_TAG,
-            FgSpec(
-                ForegroundKeys.MCP_FG_CHANNEL_ID,
-                "拾贝 · MCP 服务运行中",
-                "仅绑定 loopback（桌面端经 adb reverse 接入，见 app 内 MCP 页）",
-            ),
-        )
+        try {
+            ForegroundCoordinator.acquire(
+                context,
+                ForegroundKeys.MCP_TAG,
+                FgSpec(
+                    ForegroundKeys.MCP_FG_CHANNEL_ID,
+                    "拾贝 · MCP 服务运行中",
+                    "仅绑定 loopback（桌面端经 adb reverse 接入，见 app 内 MCP 页）",
+                ),
+            )
+        } catch (e: Exception) {
+            // binder 冷启动场景（后台进程无 FGS start 权限）acquire 抛
+            // ForegroundServiceStartNotAllowedException——不能炸穿 Application.onCreate，
+            // 转既有 error 字符串路径（restoreIfNeeded 有容错分支）；真恢复留给用户下次前台打开。
+            shutdown()
+            return "前台服务启动失败（后台冷启动受限）: ${e.message}"
+        }
         PrefsPort.putBoolean(PREF_ENABLED, true)
         return null
     }
