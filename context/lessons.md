@@ -88,6 +88,8 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 
 ## 待归并（inbox）
 
+- [mcp] [mcp] 现象: AndroidRuntime FATAL ForegroundServiceStartNotAllowedException 从 Application.onCreate 炸穿进程，goodhub 侧 plugin cold-start timeout (5000ms) ｜ 根因: 后台进程被 binder bind 冷启动时无 FGS start 权限，McpController.enable 的 ForegroundCoordinator.acquire 未捕获且位于 restoreIfNeeded 链路 ｜ 处置: enable() 内 try/catch acquire 转 error 字符串路径（shutdown+return），restoreIfNeeded 既有 error 分支容错打印 ｜ 回归: 模拟器 force-stop goodhub 后冷启动，logcat 无 FATAL 且 [plugin-mount] ✓ 自动挂载 (Ref: goodhub-联调-binder冷启动FGS) (Ref: misc)
+
 - [TextParse] 现象: 标题落成单个左方括号（正文为多行 md 链接 [url](url)） 根因: URL_RE 贪婪匹配把 md 链接体连体吞进 match，replaceFirst 删除后仅剩开头括号残渣进入 firstLineTitle 处置: parseCollectedText 先用 MD_LINK_RE 把链接令牌剥壳为纯文再取 URL 与标题素材，链接文本为 URL/空时丢弃 text 位；回归钉 TextParseTest 4 例 回归: native/core/src/test/kotlin/com/zzh/goodshare/core/share/TextParseTest.kt (Ref: md-link-title-residue) (Ref: editor-issue-audit)
 
 - [composer列表] 现象: 双回车出列后光标/文字悬在列表缩进位回不到行首 | 根因: enterOnListLine 退出分支走 enterWithAttrs 就地插 
