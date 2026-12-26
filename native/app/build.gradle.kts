@@ -27,10 +27,29 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // release 签名（2026-12-25 方案 A：与 goodhub/goodTools/shiguang 同 keystore
+    // 对齐同签名私有生态）：凭据走 native/../.env 的 RELEASE_* 键（同一份 jks，gitignore 内）。
+    // 缺凭据回退 debug 签名（本地开发不炸，但与 goodhub 不同签名 → Binder signature 权限拒绑）。
+    signingConfigs {
+        create("release") {
+            val envFile = rootProject.file("../.env")
+            val env = mutableMapOf<String, String>()
+            if (envFile.exists()) {
+                envFile.readLines().forEach { line ->
+                    val idx = line.indexOf('=')
+                    if (idx > 0) env[line.substring(0, idx).trim()] = line.substring(idx + 1).trim().trim('"')
+                }
+            }
+            storeFile = env["RELEASE_STORE_FILE"]?.let { file(it) }
+            storePassword = env["RELEASE_STORE_PASSWORD"]
+            keyAlias = env["RELEASE_KEY_ALIAS"]
+            keyPassword = env["RELEASE_KEY_PASSWORD"]
+        }
+    }
+
     buildTypes {
         release {
-            // 与 Flutter 侧同口径：debug key 签名（个人使用口径；#9 同签名门禁依赖同源 keystore）。
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             // E0 即开 R8：管线早实证，keep 缺口（sherpa/uniffi/goodhub SDK 反射）已预登记在
             // proguard-rules.pro，依赖落地轮逐条实证（shiguang 纠偏：Flutter 时代 release 从未真正缩减）。
             isMinifyEnabled = true
@@ -72,7 +91,7 @@ dependencies {
     // （handleJsonRpc/onHostCallback/onHostAnswerReverse 三接管口），工具派发保持 :core
     // ToolRegistry（自有 @McpTool 经 handleJsonRpc 路由）——SDK 自带 @McpTool 反射派发器
     // 不启用（Flutter 侧同款接管模式，thirdconnect 契约面经 SDK 冻结）。
-    implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.0")
+    implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.1")
 
     // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.6）。
     // 仅 debug 编译面（release 变体 DebugBridgeWiring 空实现，库不进生产产物）。
