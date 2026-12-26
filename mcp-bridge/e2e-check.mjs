@@ -13,9 +13,11 @@ const TOKEN = 'e2e-token';
 
 let sawSessionHeader = false;
 let sawTokenHeader = false;
+let sawAuthHeader = false;
 
 const upstream = http.createServer((req, res) => {
   if (req.headers['x-api-key'] === TOKEN) sawTokenHeader = true;
+  if (req.headers['authorization'] === `Bearer ${TOKEN}`) sawAuthHeader = true;
   if (req.headers['mcp-session-id'] === 'sess-1') sawSessionHeader = true;
   let body = '';
   req.on('data', (c) => (body += c));
@@ -24,6 +26,12 @@ const upstream = http.createServer((req, res) => {
     if (msg.id === undefined || msg.id === null) {
       res.writeHead(202);
       res.end();
+      return;
+    }
+    // SSE 解析用例（P2-3）：tools/call sse_tool → text/event-stream 单 data 块应答
+    if (msg.method === 'tools/call' && msg.params?.name === 'sse_tool') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end('data: ' + JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: 'sse-ok' }] } }) + '\n\n');
       return;
     }
     const result =
@@ -97,9 +105,27 @@ try {
   const call = await readLine(proc);
   check('tools/call 应答', call?.result?.content?.[0]?.text === 'ok', JSON.stringify(call).slice(0, 120));
 
+  rpc(proc, { jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'sse_tool', arguments: {} } });
+  const sse = await readLine(proc);
+  check('SSE 响应解析', sse?.result?.content?.[0]?.text === 'sse-ok', JSON.stringify(sse).slice(0, 120));
+
   await new Promise((r) => setTimeout(r, 150));
   check('X-Api-Key 已透传', sawTokenHeader);
   check('Mcp-Session-Id 已回传', sawSessionHeader);
+
+  // gateway 模式（P2-3 补面）：initialize 桥内应答 + Bearer 鉴权透传（上游 tools/call 走通）
+  const gw = spawn(
+    process.execPath,
+    [bridge, '--target', 'gateway', '--url', `http://127.0.0.1:${port}/mcp`, '--token', TOKEN],
+    { stdio: ['pipe', 'pipe', 'inherit'] },
+  );
+  rpc(gw, { jsonrpc: '2.0', method: 'initialize', params: { protocolVersion: '2025-06-18' } });
+  const gwInit = await readLine(gw);
+  check('gateway initialize 桥内应答', gwInit?.result?.serverInfo?.version?.includes('via goodhub gateway'), JSON.stringify(gwInit).slice(0, 120));
+  rpc(gw, { jsonrpc: '2.0', id: 10, method: 'tools/call', params: { name: 'mock_tool', arguments: {} } });
+  const gwCall = await readLine(gw);
+  check('gateway Bearer 鉴权透传', sawAuthHeader);
+  check('gateway tools/call 应答', gwCall?.result?.content?.[0]?.text === 'ok', JSON.stringify(gwCall).slice(0, 120));
 } catch (e) {
   check('无异常', false, e.message);
 } finally {

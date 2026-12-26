@@ -39,6 +39,8 @@ class McpHttpServer(
     private var serverSocket: ServerSocket? = null
     private var acceptExecutor: java.util.concurrent.ExecutorService? = null
     private var workerExecutor: java.util.concurrent.ExecutorService? = null
+    /** 当前在服连接数（P2-3 并发上限围栏：cachedThreadPool 无界线程的闸门）。 */
+    private val activeConnections = java.util.concurrent.atomic.AtomicInteger(0)
     private val running = AtomicBoolean(false)
 
     val boundPort: Int get() = serverSocket?.localPort ?: 0
@@ -55,8 +57,20 @@ class McpHttpServer(
             while (running.get()) {
                 try {
                     val socket = ss.accept()
-                    socket.tcpNoDelay = true
-                    workerExecutor?.submit { serve(socket) }
+                    if (activeConnections.get() >= MAX_CONCURRENT_CONNECTIONS) {
+                        // 并发连接上限（P2-3）：超限直接关闭，防慢速连接无界堆积（cachedThreadPool 无界线程面）
+                        socket.close()
+                    } else {
+                        socket.tcpNoDelay = true
+                        activeConnections.incrementAndGet()
+                        workerExecutor?.submit {
+                            try {
+                                serve(socket)
+                            } finally {
+                                activeConnections.decrementAndGet()
+                            }
+                        }
+                    }
                 } catch (_: Exception) {
                     if (running.get()) continue else break
                 }
@@ -100,6 +114,14 @@ class McpHttpServer(
                 // 永远读不满（字节>字符），服务端阻塞到 soTimeout，响应永不写出（T4.9 delete_item
                 // 真机观察项根因）；字节级读同时消除 BufferedReader 预读吞 body 的隐患。
                 val len = headers["content-length"]?.toIntOrNull() ?: 0
+                if (len > MAX_BODY_BYTES) {
+                    // body 上限（P2-3）：防超长 Content-Length 触发 ByteArray 大分配 OOM（正常 MCP 请求 <1MB）
+                    writeJson(s, 413, com.zzh.goodshare.core.mcp.McpJson.encode(
+                        com.zzh.goodshare.core.mcp.McpRpcError(com.zzh.goodshare.core.mcp.ERR_INVALID_REQUEST, "请求体超过大小上限（$MAX_BODY_BYTES bytes）").let {
+                            linkedMapOf<String, Any?>("jsonrpc" to "2.0", "id" to null, "error" to it.toMap())
+                        }))
+                    return
+                }
                 val body = if (len > 0) {
                     val buf = ByteArray(len)
                     var read = 0
@@ -312,6 +334,12 @@ class McpHttpServer(
         private const val MAX_LINE_BYTES = 16 * 1024
         /** 单请求头总数上限（防超多 header 无界累积；正常客户端 <20）。 */
         private const val MAX_HEADER_COUNT = 100
+
+        /** 单请求 body 字节上限（P2-3：防超长 Content-Length 触发 ByteArray 大分配 OOM；正常 MCP 请求 <1MB）。 */
+        private const val MAX_BODY_BYTES = 10 * 1024 * 1024
+
+        /** 并发连接上限（P2-3：与 accept backlog 同档；cachedThreadPool 无界线程的围栏）。 */
+        private const val MAX_CONCURRENT_CONNECTIONS = 16
 
         /** 仅放行本机来源（任意端口）；桌面客户端不带 Origin 不受影响。 */
         fun isAllowedOrigin(origin: String): Boolean {

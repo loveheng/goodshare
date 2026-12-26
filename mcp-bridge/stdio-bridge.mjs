@@ -63,6 +63,9 @@ const TOKEN = flags.token ?? process.env.GOODSHARE_TOKEN ?? '';
 
 let sessionId = null;
 
+// 上游请求超时（P2-3）：sampling 窗口 90s + 余量；SSE 响应头即时返回不受长任务影响
+const FETCH_TIMEOUT_MS = 120_000;
+
 async function postUpstream(text) {
   const headers = { 'content-type': 'application/json', 'accept': 'application/json, text/event-stream' };
   if (TOKEN) {
@@ -70,7 +73,7 @@ async function postUpstream(text) {
     else headers['x-api-key'] = TOKEN;
   }
   if (TARGET === 'legacy' && sessionId) headers['mcp-session-id'] = sessionId;
-  const res = await fetch(ENDPOINT, { method: 'POST', headers, body: text });
+  const res = await fetch(ENDPOINT, { method: 'POST', headers, body: text, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   const sid = res.headers.get('mcp-session-id');
   if (sid) sessionId = sid;
   return res;
