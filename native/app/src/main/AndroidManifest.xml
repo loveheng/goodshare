@@ -77,6 +77,10 @@
             android:name=".mcp.McpForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync"/>
+        <!-- dataSync 配额暂停后的自动恢复闹钟接收器（P1-4；仅本 app 的 PendingIntent 触发） -->
+        <receiver
+            android:name=".mcp.McpForegroundRestartReceiver"
+            android:exported="false"/>
         <!-- 自更新 APK 安装（update 域 installApk；authority = ${applicationId}.fileProvider） -->
         <provider
             android:name="androidx.core.content.FileProvider"
