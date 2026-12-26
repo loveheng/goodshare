@@ -1,6 +1,6 @@
 {
   "name": "recycle-bin-smoke",
-  "desc": "回收站闭环回归：详情⋯删除（danger 行 tap_bounds）→确认弹窗→最近删除页有条目→恢复→首页条目回位。删除/确认按钮坐标对 seed A 布局固定",
+  "desc": "回收站闭环回归：详情⋯删除（danger 行 tap_bounds）→确认弹窗→最近删除页有条目→恢复→首页条目回位（锚点=种子 A 标题，与 seed-ui-items.mjs 对账）。删除/确认两处 tap_bounds 在⋯面板/弹窗独立 window（Compose 树不可见，见 vault-write-smoke 同注），语义化留 app-debug-bridge SDK 账",
   "steps": [
     { "op": "restart", "args": {} },
     { "op": "sleep_ms", "args": { "ms": 1500 } },
@@ -19,6 +19,6 @@
     { "op": "tap_text", "args": { "text": "恢复" } },
     { "op": "sleep_ms", "args": { "ms": 800 } },
     { "op": "navigate", "args": { "page": "home" } },
-    { "op": "wait_ui", "args": { "anchor": { "text": "中文内容 复验 delete_item" }, "timeout": 8 } }
+    { "op": "wait_ui", "args": { "anchor": { "text": "T5.2 seed A" }, "timeout": 8 } }
   ]
 }

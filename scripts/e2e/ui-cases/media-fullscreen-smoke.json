@@ -1,6 +1,6 @@
 {
   "name": "media-fullscreen-smoke",
-  "desc": "媒体面回归（图片）：详情→点按图片块→全屏查看器打开（uiautomator count=0 特征：全屏 Dialog 无可访问节点，与详情页 16 节点区分）→back 回详情。视频播放器用例因无 ffmpeg 生成视频资产暂缺",
+  "desc": "媒体面回归（图片）：详情→点按图片块→全屏查看器打开（uiautomator count=0 特征：全屏 Dialog 无可访问节点，与详情页 16 节点区分）→back 回详情。图片 tap 坐标按真机 720 布局标定（模拟器失配=环境差异）：语义化受限——图片块 clickable 在外层 Box 而 contentDescription「图片条目」在内层图节点，tap_node 语义点击是否穿透祖先 clickable 未实证，留 app-debug-bridge SDK 账。视频播放器用例因无 ffmpeg 生成视频资产暂缺",
   "steps": [
     { "op": "restart", "args": {} },
     { "op": "sleep_ms", "args": { "ms": 1500 } },
