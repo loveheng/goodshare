@@ -183,10 +183,11 @@ internal fun InspirationSection(
 /** 卡内摘要五态 + 动作行（刷新 / ⚡ / spinner / 形态 B 徽标）。 */
 @Composable
 private fun SummaryCard(item: InboxItem, tasks: List<Map<String, Any?>>, commands: DetailCommands) {
-    var instant by remember(item.id) { mutableStateOf<InstantSummaryState>(InstantSummaryState.Idle) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val canProcess = item.bodyText.trim().isNotEmpty()
+    // P1-2：AI 编排（端侧 complete/deferred + sampling 兜底）迁出 Composable——InstantSummaryController
+    val controller = remember(item.id) { InstantSummaryController(scope) }
 
     // 形态 B 判据：仅远程任务、status=pending、updated_at 距今 >10s（时间阈值非通道探测）
     val pendingRemote = tasks.filter {
@@ -212,118 +213,19 @@ private fun SummaryCard(item: InboxItem, tasks: List<Map<String, Any?>>, command
         (s == "pending" || s == "processing") && it["task_action"] == TaskActionCodec.TASK_LLM_SUMMARIZE
     }
 
-    /** W6-a 端侧路径（behavior/e4-nav-vault.md §5.6；item_detail_page._runInstantOnDevice 对位）：
-     *  allow_deferred=true 走宿主端侧算力（instruction/input = InstantPrompts 双消费 SSOT）。
-     *  Immediate=温热态秒级直出（预览流程）；Deferred=登记占位，Pull 收敛归消费服务。
-     *  错误语义：宿主未连入（环境态）→ 失败注记；宿主 error 帧（配额/拒绝）→ toast +
-     *  失败注记（降级显式可知，不静默吞）。 */
-    suspend fun runInstantOnDevice(item: InboxItem) {
-        val prev = item.summaryMd?.trim() ?: ""
-        val body = item.bodyText
-        try {
-            val outcome = AppGraph.onDevice.service.complete(
-                instruction = InstantPrompts.SYSTEM,
-                input = InstantPrompts.userPrompt(item, body),
-                allowDeferred = true,
-            )
-            instant = when (outcome) {
-                is OnDeviceOutcome.Immediate -> {
-                    val text = outcome.text.trim()
-                    when {
-                        text.isEmpty() -> InstantSummaryState.Failed("宿主未产出内容")
-                        text == prev ->
-                            InstantSummaryState.Failed("摘要无变化（可能内容过短或模型无新产出）")
-                        else -> {
-                            ToastManager.show("已生成摘要，可一键采用或忽略")
-                            InstantSummaryState.Preview(text, System.currentTimeMillis())
-                        }
-                    }
-                }
-                is OnDeviceOutcome.Deferred -> {
-                    AppGraph.onDevice.service.registerDeferred(
-                        taskId = outcome.taskId,
-                        itemId = item.id!!,
-                        bodyMd5 = com.zzh.goodshare.core.model.InboxItem.bodyMd5(item.humanMd),
-                        instruction = "即时摘要",
-                        expiryMs = outcome.expiryMs,
-                    )
-                    ToastManager.show("已排队后台分析，结果自动回填")
-                    InstantSummaryState.DeferredPending(outcome.taskId)
-                }
-            }
-        } catch (e: OnDeviceHostUnavailable) {
-            // 环境态（宿主未连入）：失败注记，与宿主失败帧区分
-            instant = InstantSummaryState.Failed(e.message ?: "宿主未连入")
-        } catch (e: Exception) {
-            // 宿主 error 帧（配额/拒绝）：toast + 失败注记（降级显式可知，不静默吞）
-            ToastManager.show("端侧分析失败：${e.message}", ToastKind.ERROR)
-            instant = InstantSummaryState.Failed(e.message ?: "端侧分析失败")
-        }
-    }
-
     /** 取消 deferred 占位：摘本地登记（宿主侧 queued 撤销接口未开放，
      *  摘除后结果到达无人认领，宿主到期清账兜底）。 */
-    fun cancelInstantDeferred(taskId: String) {
-        scope.launch {
-            AppGraph.onDevice.service.dropTask(taskId)
-            instant = InstantSummaryState.Idle
-        }
-    }
-
-    fun runInstant() {
-        if (instant is InstantSummaryState.Running || instant is InstantSummaryState.DeferredPending) return
-        instant = InstantSummaryState.Running
-        scope.launch {
-            // W6-a：开关开 → 端侧路径（冷态入池回占位）；关 → 既有 sampling 管线（零变化）。
-            if (AppGraph.caps.onDeviceAsyncEnabled) {
-                runInstantOnDevice(item)
-                return@launch
-            }
-            val r = try {
-                withContext(Dispatchers.IO) {
-                    InstantTools.summarizeNowForUi(item) { p ->
-                        AppGraph.mcpEngine.reverseRequest("sampling/createMessage", p)
-                    }
-                }
-            } catch (e: Exception) {
-                InstantSummaryResult("sampling_failed", null, e.message ?: "sampling 反向请求失败")
-            }
-            instant = when {
-                r.status == "ok" && !r.summaryMd.isNullOrBlank() ->
-                    InstantSummaryState.Preview(r.summaryMd!!.trim(), System.currentTimeMillis())
-                r.status == "ok" ->
-                    InstantSummaryState.Failed("摘要无变化（可能内容过短或模型无新产出）")
-                else -> InstantSummaryState.Failed(r.hint ?: r.status)
-            }
-        }
-    }
-
-    // W6-a 终态事件收敛 + 在途占位恢复（占位跨页面切换/App 重启持久——实然照录）
-    LaunchedEffect(item.id) {
-        if (!AppGraph.caps.onDeviceAsyncEnabled) return@LaunchedEffect
-        val pending = AppGraph.onDevice.service.tasksForItem(item.id ?: "")
-        if (pending.isNotEmpty()) {
-            instant = InstantSummaryState.DeferredPending(pending.first().taskId)
-        }
-    }
+    // W6-a 终态事件收敛 + 在途占位恢复（编排逻辑在 InstantSummaryController）
+    LaunchedEffect(item.id) { controller.restorePending(item.id) }
     DisposableEffect(item.id) {
-        val job = scope.launch {
-            AppGraph.onDevice.service.events.collect { ev ->
-                if (ev.itemId != item.id) return@collect
-                instant = when {
-                    ev.isResult -> InstantSummaryState.Preview(ev.result ?: "", System.currentTimeMillis())
-                    else -> InstantSummaryState.Failed(ev.reason ?: "端侧分析失败")
-                }
-                if (ev.isResult) ToastManager.show("端侧分析完成，摘要可一键采用或忽略")
-            }
-        }
+        val job = controller.observeEvents(item.id)
         onDispose { job.cancel() }
     }
 
     SectionLegendCard(
         title = "摘要",
         actions = {
-            if (summarizeRunning && instant !is InstantSummaryState.Running) {
+            if (summarizeRunning && controller.state !is InstantSummaryState.Running) {
                 if (formB) {
                     // 形态 B 徽标替换 spinner：等待 Goodhub 启动 → host_launch（未安装 toast 兜底不误报）
                     Surface(
@@ -352,7 +254,7 @@ private fun SummaryCard(item: InboxItem, tasks: List<Map<String, Any?>>, command
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 }
             } else {
-                IconButton(onClick = { runInstant() }, enabled = canProcess, modifier = Modifier.size(28.dp)) {
+                IconButton(onClick = { controller.runInstant(item) }, enabled = canProcess, modifier = Modifier.size(28.dp)) {
                     Icon(
                         Icons.Outlined.Bolt,
                         contentDescription = "即时摘要",
@@ -366,7 +268,7 @@ private fun SummaryCard(item: InboxItem, tasks: List<Map<String, Any?>>, command
                         // 刷新 = SummarizeCommand（note「已开始生成摘要」经 _run 统一出口 toast）
                         commands.run(SummarizeCommand(item.id!!))
                         // 转后台：即时预览/骨架态收起，回到管线态（卡内 spinner 接管）
-                        if (instant !is InstantSummaryState.Idle) instant = InstantSummaryState.Idle
+                        controller.reset()
                     }
                 },
                 enabled = canProcess,
@@ -381,28 +283,28 @@ private fun SummaryCard(item: InboxItem, tasks: List<Map<String, Any?>>, command
         },
     ) {
         Column(Modifier.fillMaxWidth().animateContentSize(tween(200, easing = EaseOut), alignment = Alignment.TopCenter)) {
-            when (val s = instant) {
+            when (val s = controller.state) {
                 is InstantSummaryState.DeferredPending -> DeferredPendingRow(
-                    onCancel = { cancelInstantDeferred(s.taskId) },
+                    onCancel = { controller.cancelInstantDeferred(s.taskId) },
                 )
                 is InstantSummaryState.Running -> InstantSkeleton(onToQueue = {
                     scope.launch {
                         commands.run(SummarizeCommand(item.id!!))
-                        instant = InstantSummaryState.Idle
+                        controller.reset()
                     }
                 })
                 is InstantSummaryState.Failed -> FailedSummaryRow(
                     hint = s.hint,
-                    onRetry = { runInstant() },
+                    onRetry = { controller.runInstant(item) },
                     onToQueue = {
                         scope.launch {
                             commands.run(SummarizeCommand(item.id!!))
                             ToastManager.show("已开始生成摘要")
-                            instant = InstantSummaryState.Idle
+                            controller.reset()
                         }
                     },
                 )
-                is InstantSummaryState.Preview -> InstantPreviewCard(item, s, commands) { instant = InstantSummaryState.Idle }
+                is InstantSummaryState.Preview -> InstantPreviewCard(item, s, commands) { controller.reset() }
                 InstantSummaryState.Idle -> NormalSummaryBody(item)
             }
         }
