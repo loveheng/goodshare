@@ -109,7 +109,8 @@ object AnnotationStore {
     /** 列表角标判定：文件存在即视为「有标注」（零重绘）。 */
     fun hasAnnotations(itemId: String, blockKey: String = TOP_LEVEL_KEY): Boolean = try {
         file(itemId, blockKey).exists()
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("AnnotationStore", "[DEGRADE] has_annotations_check_failed item=$itemId", e)
         false
     }
 
@@ -149,7 +150,8 @@ object SubtitleFileStore {
         (dir().listFiles() ?: emptyArray())
             .filter { it.name.startsWith("$itemId.") && (it.name.endsWith(".srt") || it.name.endsWith(".vtt")) }
             .map { SubtitleFileMeta(it.path, it.extension, it.length()) }
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("SubtitleFileStore", "[DEGRADE] subtitle_list_failed item=$itemId", e)
         emptyList()
     }
 }

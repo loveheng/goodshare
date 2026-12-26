@@ -158,8 +158,7 @@ object ForegroundCoordinator {
         if (holders.isEmpty()) return
         val tag = if (holders.contains(ForegroundKeys.MCP_TAG)) ForegroundKeys.MCP_TAG else holders.first()
         val s = specs[tag] ?: return
-        ensureChannel(context, s.channelId, s)
-        val notification = buildNotification(context, s)
+        val notification = buildNotificationEnsured(context, s)
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIFY_ID, notification)
     }
@@ -178,7 +177,13 @@ object ForegroundCoordinator {
         )
     }
 
-    private fun buildNotification(context: Context, s: FgSpec): Notification {
+    /** 通道确保 + 通知构建一步到位（render 与 Service currentNotification 共用，P2-1 去重）。 */
+    internal fun buildNotificationEnsured(context: Context, s: FgSpec): Notification {
+        ensureChannel(context, s.channelId, s)
+        return buildNotification(context, s)
+    }
+
+    internal fun buildNotification(context: Context, s: FgSpec): Notification {
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(context, s.channelId)
         } else {
@@ -193,6 +198,7 @@ object ForegroundCoordinator {
             .build()
     }
 
+    /** 前台服务常驻通知 id（任意固定值；改值会遗留旧通知无法覆盖）。 */
     const val NOTIFY_ID = 20260101
 
     /** dataSync 配额降级通知 id（与前台服务常驻通知分开，避免互覆盖）。 */
@@ -252,37 +258,8 @@ class McpForegroundService : Service() {
             .getOrElse { notifyViaCoordinator(FgSpec(ForegroundKeys.FG_CHANNEL_ID, "拾贝", "后台任务运行中")) }
     }
 
-    private fun notifyViaCoordinator(spec: FgSpec): Notification {
-        // 与协调器渲染同通道同文案（ensureChannel 幂等）
-        ForegroundCoordinator.javaClass // 类型锚
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val importance = if (spec.channelId == ForegroundKeys.MCP_FG_CHANNEL_ID) {
-                NotificationManager.IMPORTANCE_DEFAULT
-            } else {
-                NotificationManager.IMPORTANCE_LOW
-            }
-            if (nm.getNotificationChannel(spec.channelId) == null) {
-                nm.createNotificationChannel(
-                    NotificationChannel(spec.channelId, spec.title, importance).apply { description = spec.text }
-                )
-            }
-            Notification.Builder(this, spec.channelId)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(spec.title)
-                .setContentText(spec.text)
-                .setOngoing(true)
-                .build()
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(spec.title)
-                .setContentText(spec.text)
-                .setOngoing(true)
-                .build()
-        }
-    }
+    private fun notifyViaCoordinator(spec: FgSpec): Notification =
+        ForegroundCoordinator.buildNotificationEnsured(this, spec)
 
 
     override fun onBind(intent: Intent?): android.os.IBinder? = null

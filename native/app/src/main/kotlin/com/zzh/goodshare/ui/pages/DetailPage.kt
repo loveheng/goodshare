@@ -508,7 +508,9 @@ private fun DetailContent(
             val r = commands.run(UpdateItemCommand(id = it.id!!, humanMd = editorText), toastNote = false)
             if (r != null) {
                 // 落库成功即清 flush 失败兜底草稿（内容已进正库，草稿使命完成）
-                try { AppGraph.drafts.delete(aiFlushDraftId()) } catch (_: Exception) {}
+                try { AppGraph.drafts.delete(aiFlushDraftId()) } catch (e: Exception) {
+                    Log.w("DetailPage", "[DEGRADE] flush_fallback_draft_delete_failed（残留草稿待下次 flush 覆盖）: $e")
+                }
                 ToastManager.show("已保存")
                 editing = false
             }

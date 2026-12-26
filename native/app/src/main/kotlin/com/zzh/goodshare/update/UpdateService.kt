@@ -139,9 +139,12 @@ class UpdateService(private val applicationId: String) {
     }
 
     private fun open(url: String): HttpURLConnection {
+        // 下载超时档：连接 30s / 读取 5min（安装包 MB 级、慢网源 30s 读取不够）
+        val connectTimeoutMs = 30_000
+        val readTimeoutMs = 5 * 60_000
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 30_000
-            readTimeout = 5 * 60_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
         }
         return conn
     }

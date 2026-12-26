@@ -200,7 +200,7 @@ internal fun WorkspaceItems(
         ),
         modifier = Modifier.fillMaxSize(),
     ) {
-        items(items.size) { i ->
+        items(items.size, key = { items[it].id!! }) { i ->
             val id = items[i].id
             val sel = selection
             ContentCard(

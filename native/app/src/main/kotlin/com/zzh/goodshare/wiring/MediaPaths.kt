@@ -70,7 +70,8 @@ object MediaPaths : MediaPathResolver {
     /** MediaPathResolver 端口（ContentCard 卡面消费）：解析失败/文件缺失 = null。 */
     override fun resolve(path: String): File? = try {
         File(resolveLocalMediaSrc(path)).takeIf { it.exists() }
-    } catch (_: Exception) {
+    } catch (e: Exception) {
+        Log.w("MediaPaths", "[DEGRADE] media_resolve_failed path=$path", e)
         null
     }
 

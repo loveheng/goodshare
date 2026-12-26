@@ -278,7 +278,9 @@ class QueueConsumer(
             try {
                 val decoded = DartJson.decodeStrict(metaJson)
                 if (decoded.isJsonObject) m.putAll(InboxItem.entryMap(decoded.asJsonObject))
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                // [DEGRADE] 旧 meta_json 解析失败：丢弃旧键仅写 elapsed_ms（耗时展示不为其让路），异常留痕
+                println("[QueueConsumer] [DEGRADE] meta_json decode failed: $e")
             }
         }
         m["elapsed_ms"] = elapsedMs

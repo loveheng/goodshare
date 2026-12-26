@@ -180,7 +180,7 @@ internal fun SearchPage(onExit: () -> Unit) {
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(Insets.md.dp),
                     ) {
-                        items(current.size) { i ->
+                        items(current.size, key = { current[it].id!! }) { i ->
                             val id = current[i].id
                             GridCard(
                                 current[i],

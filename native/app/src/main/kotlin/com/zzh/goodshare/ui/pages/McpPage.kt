@@ -176,9 +176,9 @@ internal fun McpPage(onExit: () -> Unit) {
                 McpTileRow(
                     leadingIcon = Icons.Filled.Usb,
                     title = "调试端点（仅 loopback，不对外暴露）",
-                    body = "$endpoint\n手机连电脑后执行：adb forward tcp:8765 tcp:8765",
+                    body = "$endpoint\n手机连电脑后执行：adb forward tcp:${McpController.DEFAULT_PORT} tcp:${McpController.DEFAULT_PORT}",
                     trailing = {
-                        IconButton(onClick = { copy("adb forward tcp:8765 tcp:8765", "adb 命令") }) {
+                        IconButton(onClick = { copy("adb forward tcp:${McpController.DEFAULT_PORT} tcp:${McpController.DEFAULT_PORT}", "adb 命令") }) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = "复制 adb 命令")
                         }
                     },
@@ -239,8 +239,8 @@ internal fun McpPage(onExit: () -> Unit) {
                             title = "1. USB 方式（唯一接入途径，仅内部调试用）",
                             body = "服务仅绑定 loopback（127.0.0.1），局域网不可达。\n" +
                                 "手机开启 USB 调试并连接电脑，执行：\n" +
-                                "adb forward tcp:8765 tcp:8765\n" +
-                                "桌面端即可访问 http://127.0.0.1:8765/mcp",
+                                "adb forward tcp:${McpController.DEFAULT_PORT} tcp:${McpController.DEFAULT_PORT}\n" +
+                                "桌面端即可访问 http://127.0.0.1:${McpController.DEFAULT_PORT}/mcp",
                         )
                         GuideSection(
                             title = "2. stdio 型客户端（Claude Desktop / ZCode 等）",
@@ -264,8 +264,9 @@ internal fun McpPage(onExit: () -> Unit) {
 
 // ───────── 私有组件族 ─────────
 
-/** stdio 桥接配置样例（Dart _GuideSection 第 2 节逐字；body 与 copyText 同源）。 */
-private const val STDIO_CONFIG_BODY = """使用仓库自带桥接脚本 mcp-bridge/stdio-bridge.mjs，配置示例：
+/** stdio 桥接配置样例（Dart _GuideSection 第 2 节逐字；body 与 copyText 同源）。
+ *  val 非 const：端口插值单源到 McpController.DEFAULT_PORT——改端口文档自动跟随。 */
+private val STDIO_CONFIG_BODY = """使用仓库自带桥接脚本 mcp-bridge/stdio-bridge.mjs，配置示例：
 
 {
   "mcpServers": {
@@ -273,7 +274,7 @@ private const val STDIO_CONFIG_BODY = """使用仓库自带桥接脚本 mcp-brid
       "command": "node",
       "args": ["<仓库路径>/mcp-bridge/stdio-bridge.mjs"],
       "env": {
-        "GOODSHARE_URL": "http://127.0.0.1:8765/mcp",
+        "GOODSHARE_URL": "http://127.0.0.1:${McpController.DEFAULT_PORT}/mcp",
         "GOODSHARE_TOKEN": "<你的访问令牌>"
       }
     }

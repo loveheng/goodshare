@@ -364,7 +364,7 @@ internal fun SettingsPage(onNavigate: (String) -> Unit) {
 
             // ── 语音转写模型（三档卡片）──
             item { SectionHeader("语音转写模型") }
-            items(snap.asrCards.size) { i ->
+            items(snap.asrCards.size, key = { snap.asrCards[it].id }) { i ->
                 AsrModelCard(snap.asrCards[i], onSelect = ::selectModel, scope = scope)
             }
             item {

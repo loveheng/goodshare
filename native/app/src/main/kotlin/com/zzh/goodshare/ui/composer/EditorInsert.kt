@@ -102,9 +102,12 @@ internal fun checkVideoGate(path: String): VideoGate {
     } catch (e: Exception) {
         0L
     }
-    if (durationMs > 5 * 60 * 1000) return VideoGate.LongVideo
+    if (durationMs > LONG_VIDEO_THRESHOLD_MS) return VideoGate.LongVideo
     return VideoGate.Ok
 }
+
+/** 便签内嵌视频长度门槛（note-video.md 附件态 5min 上限；与 RECORD_MAX_MS 同值不同语义——录音上限，分开声明防误共）。 */
+private const val LONG_VIDEO_THRESHOLD_MS = 5L * 60 * 1000
 
 /** 拦截类已拷入私有目录副本立即清理，防孤儿文件（[DEGRADE] 清理失败可观测）。 */
 internal fun deleteOrphan(path: String) {

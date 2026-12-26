@@ -31,7 +31,7 @@ class McpController(private val context: Context) {
 
     val running: Boolean get() = server != null
     val currentToken: String? get() = token
-    val endpoint: String get() = "http://127.0.0.1:8765/mcp"
+    val endpoint: String get() = "http://127.0.0.1:$DEFAULT_PORT/mcp"
 
     fun load() {
         token = PrefsPort.getString(PREF_TOKEN)

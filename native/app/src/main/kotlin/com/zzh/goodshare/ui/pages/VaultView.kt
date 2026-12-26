@@ -133,7 +133,7 @@ internal fun VaultView(onExit: () -> Unit, onOpenDetail: (String) -> Unit = {}) 
                         start = Insets.sm.dp, top = Insets.sm.dp, end = Insets.sm.dp, bottom = 96.dp,
                     ),
                 ) {
-                    items(items.size) { i ->
+                    items(items.size, key = { items[it].id!! }) { i ->
                         val id = items[i].id
                         com.zzh.goodshare.ui.components.ContentCard(
                             item = items[i],

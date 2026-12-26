@@ -212,13 +212,13 @@ fun AttachMigrationPage(onExit: () -> Unit) {
                 }
                 if (pending.isNotEmpty()) {
                     item { GroupHeader("可迁移（原件当前可达）") }
-                    items(pending.size) { i ->
+                    items(pending.size, key = { pending[it].id!! }) { i ->
                         RefCard(pending[i], failed[pending[i].id], migrating) { migrateOne(pending[i]) }
                     }
                 }
                 if (lost.isNotEmpty()) {
                     item { GroupHeader("失效（原件已不可访问）") }
-                    items(lost.size) { i ->
+                    items(lost.size, key = { lost[it].id!! }) { i ->
                         RefCard(lost[i], failed[lost[i].id], migrating) { migrateOne(lost[i]) }
                     }
                 }
