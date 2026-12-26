@@ -1,11 +1,65 @@
-# native-rewrite E0：R8 keep 预审计登记的三缺口——依赖接入（E1/E2/E3）时启用对应规则，
-# 勿删。实际规则在依赖落地轮逐条实证（shiguang R8 lesson：AAR 无 consumer rules，
-# keep 须 app 侧显式配死；Flutter 时代 release 从未真正缩减，无历史规则可继承）。
-#
-# ① sherpa_onnx JNI（E2 ASR/VAD）：JNI 按类名反射注册，SDK keep 面待依赖落地时取证
-# ② rich_text uniffi JNI bindings（E1/E4 富文本）：uniffi 生成 Kotlin 绑定禁混淆
-#    （jniLibs/librich_text_uniffi.so 已在 Flutter 侧 android/ 预置，bd62c47）
-# ③ goodhub SDK @McpTool 反射派发器（E3）：注解类 + 工具实现类 keep，
-#    契约面 = 契约冻结清单 C1/C2（工具清单与 TC1~TC14 逐位不变）
-#
-# 现状：骨架零第三方依赖，本文件仅注释登记，R8 在无依赖面可全量收缩。
+# native-rewrite E0 预审计三缺口——2026-12-26 依赖落地轮逐条实证后启用（原注释登记保留）。
+# 实证证据（release mapping.txt / usage.txt，2026-12-26 快照）：
+#   - sherpa：usage.txt 123 类裁剪记录；AAR 自带 proguard.txt 为空文件（keep 须 app 侧配死）
+#   - uniffi：usage.txt 78 类（FfiConverter/RustBuffer 内部类被裁）；RichTextNative 双通道
+#     （JNA getFunction 直连 + uniffi 绑定 rtMarkdownToPlain/rtTitleToPlain，:146/:149）
+#   - goodhub：usage.txt 44 类，IMcpCallback$Stub/IMcpChannel$Stub 被 R8$$REMOVED$$CLASS
+#   - 本仓 @McpTool 面：McpTool 注解→jk2、InstantTools→f22 改名（ToolRegistry 按
+#     getAnnotation 反射扫描，:37-38——改名即扫不到，tools/list 空转）
+# 教训前置：shiguang R8 lesson（AAR 无 consumer rules，keep 须 app 侧显式配死）；
+# goodhub JNI FindMethod mid==null → SIGABRT 前车之鉴（ai-app-split.md §6）。
+# 「T5.6 双包 R8 绿」仅证明编译/启动不崩——运行时反射面全部存疑，本文件即补此缺口。
+
+# ① sherpa-onnx JNI（E2 ASR/VAD）：AAR 无有效 consumer rules，包级 keep。
+#    javap 精确扫描 1.13.8 AAR：20 个类含 native 方法（OfflineRecognizer/Vad/
+#    WaveReader$Companion 等）；包级规则一并覆盖 JNI 符号按类名注册的 FindClass 面。
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keepclassmembers class com.k2fsa.sherpa.onnx.** { native <methods>; }
+
+# ② rich_text uniffi JNI bindings（E1/E4 富文本）：uniffi 生成 Kotlin 绑定禁混淆。
+#    双通道消费实证：JNA getFunction("rt_parse_to_json") 按符号名查找（:62）
+#    + uniffi.rich_text_uniffi.rtMarkdownToPlain/rtTitleToPlain（:146/:149）——
+#    两条通道都要求绑定类与方法名原样保留。
+-keep class uniffi.rich_text_uniffi.** { *; }
+
+# ③ goodhub SDK AIDL 契约面（E3）：Stub/Proxy 为 Binder 跨进程骨架，R8 曾直接移除
+#    （IMcpCallback$Stub/IMcpChannel$Stub → R8$$REMOVED$$CLASS 实锤）。
+#    contract AAR 全类 keep（IMcpChannel/IMcpCallback/McpContract 三面冻结契约）。
+-keep class com.zzh.goodhub.mcp.** { *; }
+
+# ④ 本仓 @McpTool 反射派发面（ToolRegistry 自研扫描，非 SDK 派发器）：
+#    工具类 + McpTool 注解须保留原名（getAnnotation 按注解类匹配，注解改名即失配）。
+#    新增工具类须同轮登记此行（ToolRegistry fail-fast 已守卫 Schema 登记，此行为运行时守卫）。
+-keep @com.zzh.goodshare.core.mcp.McpTool class * {
+    @com.zzh.goodshare.core.mcp.McpTool <methods>;
+}
+-keep class com.zzh.goodshare.core.mcp.McpTool { *; }
+-keep class com.zzh.goodshare.core.mcp.ReadTools { *; }
+-keep class com.zzh.goodshare.core.mcp.WriteTools { *; }
+-keep class com.zzh.goodshare.core.mcp.QueueTools { *; }
+-keep class com.zzh.goodshare.core.mcp.BlockTools { *; }
+-keep class com.zzh.goodshare.core.mcp.WorkspaceTools { *; }
+-keep class com.zzh.goodshare.core.mcp.SeamTools { *; }
+-keep class com.zzh.goodshare.core.mcp.InstantTools { *; }
+
+# ⑤ JNA 核心（rich_text/JNA 直连通道）：NativeLibrary.getInstance 与 getFunction
+#    按符号名工作，Function/Pointer/Structure 的方法名解析依赖类与方法名保留。
+#    dontwarn：Native$AWT 引用桌面 java.awt.*（Android 不存在）——keep 全类后 R8
+#    解析到该死分支报缺类（missing_rules.txt 生成面），AWT 组件 Android 运行时
+#    永不可达，属无害引用，按 R8 官方生成规则 suppress。
+-dontwarn java.awt.Component
+-dontwarn java.awt.GraphicsEnvironment
+-dontwarn java.awt.HeadlessException
+-dontwarn java.awt.Window
+-keep class com.sun.jna.Native { *; }
+-keep class com.sun.jna.NativeLibrary { *; }
+-keep class com.sun.jna.Function { *; }
+-keep class com.sun.jna.Pointer { *; }
+-keep class com.sun.jna.Structure { *; }
+-keep class com.sun.jna.Library { *; }
+-keep class com.sun.jna.CallbackReference { *; }
+
+# ⑥ jlatexmath（T4.8 数学公式渲染）：manifest 声明的 ContentProvider 由系统按名实例化
+#    （ru.noties.jlatexmath.JLatexMathInitProvider——AAR 无 consumer rules，R8 曾裁 182 类）。
+-keep class ru.noties.jlatexmath.** { *; }
+-keep class org.scilab.forge.jlatexmath.** { *; }

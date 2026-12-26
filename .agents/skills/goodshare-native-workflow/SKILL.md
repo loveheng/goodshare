@@ -42,7 +42,7 @@ adb shell am start -n com.zzh.goodshare/com.zzh.goodshare.MainActivity
 
 - `native/core`：纯 JVM 模块（移植本体起点，禁依赖 Android/Flutter——goodTools 铁律「:core 禁进 Flutter android/ 根」）；`native/app`：Android 壳（Compose）。
 - 移植语义对齐与禁止清单 = 评估 §9；行为清单通道 = `docs/design/native-rewrite/behavior/README.md`（生成通道禁读 Flutter 实现体）。
-- R8 keep 三缺口预登记在 `native/app/proguard-rules.pro`（sherpa_onnx JNI / rich_text uniffi / goodhub SDK @McpTool 反射），依赖落地轮逐条实证后启用。
+- R8 keep 六面已落地（2026-12-26 依赖落地轮实证回填 `native/app/proguard-rules.pro`）：① sherpa JNI 包级 ② uniffi 绑定 ③ goodhub AIDL 契约 ④ 本仓 @McpTool 反射面（工具类逐个登记，**新增工具类须同轮加行**）⑤ JNA 核心 ⑥ jlatexmath。实证口径：mapping.txt 类名保留原名 + usage.txt 裁剪数归零 + APK dex 字符串可读（`「T5.6 双包 R8 绿」仅编译/启动不崩，运行时反射面当时全部存疑）；JNA `Native$AWT` 引用桌面 `java.awt.*` 的 `-dontwarn` 四行系 R8 官方生成。真机 release 包运行时实证（ASR 转写 + MCP 工具派发）仍待真机窗口。
 - Flutter 侧（lib/ test/ android/）**冻结只读**：参照系保绿（`flutter test` 790 例照跑），禁加功能；迁移期新需求绝对冻结，唯一开口 = 阻断 E0~E5 施工或门禁判定的缺陷修复（评估 §7）。
 - `native/local.properties` 不入库（.gitignore）；SDK 路径变更只改它，勿动 gradle 文件。
 
