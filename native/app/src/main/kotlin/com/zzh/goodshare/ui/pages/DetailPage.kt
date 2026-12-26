@@ -315,159 +315,38 @@ private fun DetailContent(
     }
     LaunchedEffect(editing) { if (editing) scrollShowBar = true }
 
-    // ── AI 写回会话态状态机（T4.16；:core AiSessionController 纯件，SSOT=behavior/e4-ai-diff.md）──
-    // settle 1.5s / 接管判定（trim 比较，未接管保留）/ §8.7 显式操作竞态全在控制器；
-    // 相位/基线非 Compose state，经 onChanged 强制重组（ListenableBuilder 对位）。
-    var aiSessionTick by remember { mutableIntStateOf(0) }
-    var programmaticEditTick by remember { mutableIntStateOf(0) } // 程序化整篇替换重建 composer（replaceAll+清撤销栈对位 §8.4）
-    var aiDiffSheet by remember { mutableStateOf<Pair<String, String>?>(null) } // 基线↔当前（只读）
-    var aiRevisionSheet by remember { mutableStateOf<String?>(null) }           // ai_revisions 最新条（MVP 复制/插入）
-    val aiSettleScope = remember(item.id) { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
-    val aiSession = remember(item.id) {
-        AiSessionController(
-            itemId = item.id ?: "",
-            readItem = { AppGraph.repo.byId(item.id!!, includeDeleted = true, includeVault = true) },
-            readLatestAi = { AppGraph.repo.latestAiRevision(item.id!!) },
-            apply = { cmd ->
-                withContext(Dispatchers.IO) { AppGraph.handler.execute(cmd, vaultContext = item.isVault) }
-            },
-            readText = { editorText },
-            settleScope = aiSettleScope,
-        ).also { c ->
-            c.onChanged = { aiSessionTick++ }
-            c.onTakeover = {
-                // 接管 Toast（§7：3s 非阻断、绝不弹确认框）——恢复能力交给历史面板
-                ToastManager.show(
-                    "已切换手动编辑",
-                    action = ToastAction("查看 AI 历史") {
-                        scope.launch {
-                            aiRevisionSheet = withContext(Dispatchers.IO) {
-                                AppGraph.repo.latestAiRevision(item.id!!)
-                            }
-                        }
-                    },
-                )
-            }
-            c.sync(item)
-        }
+    // ── AI 写回会话编排（P1-2 切片二：编排逻辑迁出 DetailAiSessionController，
+    // settle 1.5s / 接管判定 / §8.7 竞态全在控制器；SSOT=behavior/e4-ai-diff.md）──
+    fun aiFlushDraftId(): String = "ai_flush_${item.id}" // flush 失败兜底草稿 id（条目专属）
+    val ai = remember(item.id) {
+        DetailAiSessionController(
+            scope = scope,
+            item = item,
+            commands = commands,
+            flushDraftId = aiFlushDraftId(),
+            isEditing = { editing },
+            readEditorText = { editorText },
+            writeEditorText = { editorText = it },
+        )
     }
     // 会话态与最新快照同源（AI 可能在页面打开期间又写回了一次；_reload sync 对位）
-    LaunchedEffect(item) { aiSession.sync(item) }
-    DisposableEffect(item.id) { onDispose { aiSession.dispose(); aiSettleScope.cancel() } }
-    val latestItem by rememberUpdatedState(item)
-    // flush 失败兜底草稿 id（条目专属）：接管闭环写库失败时未落盘文本的唯一幸存者通道。
-    fun aiFlushDraftId(): String = "ai_flush_${item.id}"
-    /** flush 失败兜底判定（只读）：会话开启且当前文本相对接管快照有改 → 返回待救文本，
-     *  否则 null（未接管/会话已关 = 无手改可丢，不必兜底）。与 AiSessionController.evaluate
-     *  同口径：PENDING 基线=ai_revisions 最新条、RESTORED 基线=humanMdBaseline。 */
-    fun aiSessionTextFor(it: InboxItem): String? {
-        if (!aiSession.isOpen) return null
-        val current = editorText
-        val start = if (aiSession.phase == AiSessionPhase.restored) {
-            it.humanMdBaseline ?: ""
-        } else {
-            runCatching { AppGraph.repo.latestAiRevision(it.id!!) }.getOrNull() ?: (it.humanMd ?: "")
-        }
-        return if (isAiTakeover(current, start)) current else null
-    }
-    fun flushAiSession() {
-        // 退场强制落定（§8.3）：evaluate 以实时库态+实时文本判定——未接管（删回原样）
-        // 会话保留、idle 相位空转；T4.9 简化版（pending 无条件闭环）由此退役。
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                aiSession.flush()
-            } catch (e: Exception) {
-                Log.w("DetailPage", "[DEGRADE] ai_session_flush_failed item=${latestItem.id}", e)
-                // flush 失败 ≠ 可丢：手改文本可能从未落库（DB 停旧 AI 版本，重读兜不住）。
-                // ① 重试接管闭环（与 AiSessionController.close 同语义：idle + 当前文本落库）
-                val text = latestItem?.let { aiSessionTextFor(it) }
-                var ok = false
-                if (text != null && latestItem != null) {
-                    try {
-                        AppGraph.handler.execute(
-                            AiSessionCommand(latestItem.id!!, phase = AiSessionPhase.idle, humanMd = text),
-                            vaultContext = latestItem.isVault,
-                        )
-                        ok = true
-                    } catch (e2: Exception) {
-                        Log.w("DetailPage", "[DEGRADE] ai_session_flush_retry_failed item=${latestItem.id}", e2)
-                    }
-                }
-                // ② 重试也失败（或无会话态可判）→ 条目专属草稿兜底，进编辑态时恢复提示
-                if (!ok && text != null && latestItem != null) {
-                    try {
-                        AppGraph.drafts.save(aiFlushDraftId(), latestItem.id!!, text)
-                    } catch (e3: Exception) {
-                        Log.e("DetailPage", "[DEGRADE] ai_flush_draft_save_failed item=${latestItem.id}", e3)
-                    }
-                }
-            }
-        }
-    }
-    LaunchedEffect(Unit) { AppLifecycleHub.onBackgrounded.collect { flushAiSession() } }
-    DisposableEffect(Unit) { onDispose { flushAiSession() } }
+    LaunchedEffect(item) { ai.sync(item) }
+    DisposableEffect(item.id) { onDispose { ai.dispose() } }
+    LaunchedEffect(Unit) { AppLifecycleHub.onBackgrounded.collect { ai.flush() } }
+    DisposableEffect(Unit) { onDispose { ai.flush() } }
 
-    // ── AI 会话动作面（还原/恢复/查看对比/历史面板；落库后 item 经仓库广播 reload，sync 由 LaunchedEffect(item) 驱动）──
+    // ── AI 会话动作面（还原/恢复/查看对比/历史面板；编排逻辑在 DetailAiSessionController）──
     fun currentBodyText(): String = if (editing) editorText else item.bodyText
-    fun pushProgrammatic(md: String) {
-        if (editing) {
-            editorText = md
-            programmaticEditTick++ // 重建 composer state = replaceAll + 清撤销栈（§8.4）；读态无编辑器只落库
-        }
-    }
-    fun aiViewDiff() {
-        val base = aiSession.baseline ?: ""
-        if (base.isEmpty()) return
-        aiDiffSheet = base to currentBodyText()
-    }
-    fun aiRestore() {
-        scope.launch {
-            val base = try {
-                aiSession.restore()
-            } catch (e: ActionException) {
-                ToastManager.show(e.message ?: "操作失败", ToastKind.ERROR)
-                return@launch
-            }
-            if (base == null) {
-                ToastManager.show("没有可还原的 AI 改动")
-                return@launch
-            }
-            pushProgrammatic(base)
-        }
-    }
-    fun aiReapply() {
-        scope.launch {
-            val ai = try {
-                aiSession.reapplyAi()
-            } catch (e: ActionException) {
-                ToastManager.show(e.message ?: "操作失败", ToastKind.ERROR)
-                return@launch
-            }
-            if (ai == null) {
-                ToastManager.show("AI 版本已不可恢复")
-                return@launch
-            }
-            pushProgrammatic(ai)
-        }
-    }
-    fun insertAiText(ai: String) {
-        // 历史面板「插入」= 追加到正文末尾（MVP 口径）。接管后会话已关闭，插入是
-        // 「取回内容」而非「还原」，不重建会话态。
-        val cur = currentBodyText()
-        val next = if (cur.trim().isEmpty()) ai else cur.trimEnd() + "\n\n" + ai
-        pushProgrammatic(next)
-        scope.launch { commands.run(UpdateItemCommand(id = item.id!!, humanMd = next), toastNote = false) }
-    }
     // 面板渲染（ModalBottomSheet 在独立 dialog 窗口，组合位置无关）
-    aiDiffSheet?.let { (before, after) ->
-        AiDiffSheet(before = before, after = after, onDismiss = { aiDiffSheet = null })
+    ai.diffSheet?.let { (before, after) ->
+        AiDiffSheet(before = before, after = after, onDismiss = { ai.dismissDiff() })
     }
-    aiRevisionSheet?.let { text ->
+    ai.revisionSheet?.let { text ->
         AiRevisionSheet(
             text = text,
             editing = editing,
-            onInsert = { insertAiText(text) },
-            onDismiss = { aiRevisionSheet = null },
+            onInsert = { ai.insertAiText(text) },
+            onDismiss = { ai.dismissRevision() },
         )
     }
 
@@ -685,19 +564,19 @@ private fun DetailContent(
                         exit = shrinkVertically(tween(200, easing = EaseOut), shrinkTowards = Alignment.Bottom),
                     ) {
                         Column {
-                            val aiTick = aiSessionTick // 相位/基线变化经 onChanged 驱动重组
-                            if (aiSession.isOpen) {
+                            val aiTick = ai.tick // 相位/基线变化经 onChanged 驱动重组
+                            if (ai.session.isOpen) {
                                 AiSessionBar(
-                                    phase = aiSession.phase,
-                                    summary = remember(aiSession.baseline, currentBodyText(), aiTick) {
+                                    phase = ai.session.phase,
+                                    summary = remember(ai.session.baseline, currentBodyText(), aiTick) {
                                         computeAiDiff(
-                                            before = aiSession.baseline ?: "",
+                                            before = ai.session.baseline ?: "",
                                             after = currentBodyText(),
                                         ).summary
                                     },
-                                    onViewDiff = { aiViewDiff() },
-                                    onRestore = { aiRestore() },
-                                    onReapply = { aiReapply() },
+                                    onViewDiff = { ai.viewDiff() },
+                                    onRestore = { ai.restore() },
+                                    onReapply = { ai.reapply() },
                                 )
                             }
                             // 内容感知附录胶囊（方案 A）：仅条目确有 OCR/转写产物时出现
@@ -766,7 +645,7 @@ private fun DetailContent(
                 if (editing) {
                     // 编辑态门面：正文 slivers 换统一作曲编辑器（编辑器统一拍板——
                     // 与速记条同一实现；e4-detail §9：noteMdToDraftRows 一次转换进态）
-                    val detailEditor = remember(item.id, programmaticEditTick) {
+                    val detailEditor = remember(item.id, ai.programmaticEditTick) {
                         // tick=0 进态初始（editorText=item.bodyText）；tick>0=程序化整篇替换后的 editorText
                         NoteComposerEditorState(noteMdToDraftRows(editorText))
                     }
