@@ -40,6 +40,10 @@ class QueueConsumer(
         Thread(r, "queue-consumer-task").apply { isDaemon = true }
     }
     private var pollFuture: java.util.concurrent.ScheduledFuture<*>? = null
+    /** 僵尸回收周期巡检（P1-3）：不再只靠前台 resume/内存压力单点触发——processing 任务
+     *  心跳停摆（心跳线程 Error 死亡等）而无人切前后台时，由巡检兜底回收。与 pollOnce 同在
+     *  单线程 scheduler 上串行执行，无 JDBC 并发写竞争。 */
+    private var reclaimSweepFuture: java.util.concurrent.ScheduledFuture<*>? = null
     private var running = false
 
     @Volatile
@@ -55,16 +59,23 @@ class QueueConsumer(
             { try { pollOnce() } catch (e: Exception) { println("[QueueConsumer] poll failed: $e") } },
             pollIntervalMs, pollIntervalMs, TimeUnit.MILLISECONDS,
         )
+        reclaimSweepFuture = scheduler.scheduleWithFixedDelay(
+            { try { reclaimStaleTasks() } catch (e: Exception) { println("[QueueConsumer] reclaim sweep failed: $e") } },
+            RECLAIM_SWEEP_INTERVAL_S, RECLAIM_SWEEP_INTERVAL_S, TimeUnit.SECONDS,
+        )
     }
 
     fun stop() {
         pollFuture?.cancel(false)
         pollFuture = null
+        reclaimSweepFuture?.cancel(false)
+        reclaimSweepFuture = null
         running = false
     }
 
     /** 回收僵尸任务（delegate Repository.reclaimStaleTasks）：将卡在 processing 的超时任务
-     *  重置为 pending，供前台轮询重新认领。冷启动与生命周期 resumed 各调一次。 */
+     *  重置为 pending，供前台轮询重新认领。冷启动与生命周期 resumed 各调一次 + start() 起周期
+     *  巡检兜底（P1-3：processing 卡死且无人切前后台时不再无限滞留）。 */
     fun reclaimStaleTasks(): Int = repo.reclaimStaleTasks()
 
     /** 排空当前 pending 任务（单条串行，防止并发写同一条目）。返回处理条数。
@@ -150,10 +161,12 @@ class QueueConsumer(
             }
         }
 
-        // 心跳：端侧 AI 任务可能耗时较长，每 5s 刷新 updated_at，避免被 reclaimStaleTasks 误判为僵尸任务。
+        // 心跳：端侧 AI 任务可能耗时较长，每 [HEARTBEAT_INTERVAL_S]s 刷新 updated_at，避免被 reclaimStaleTasks 误判为僵尸任务。
         // ⚠ 2026-12-16 修复：此前 executor 创建后从未 schedule（死代码）——长任务（转写 600s）
-        // updated_at 停在认领时刻，reclaim 30s 阈值下任何回收触发点（前台 resume/内存压力）
-        // 都会误回收重跑（循环放大）。现真正调度，reclaim 阈值随之收紧到 30s 安全区间。
+        // updated_at 停在认领时刻，任何回收触发点（前台 resume/内存压力）都会误回收重跑（循环放大）。
+        // ⚠ 2026-12-26 P1-3：reclaim 阈值 30s→60s——30s = 心跳 6 拍余量，DB 写锁竞争/GC 停顿
+        // 延迟 >25s 即误回收活跃长任务重跑（循环放大）；60s = 12 拍余量，真死任务检测延迟的
+        // 代价由周期巡检（RECLAIM_SWEEP_INTERVAL_S）兜底吸收。
         val heartbeat = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "queue-heartbeat").apply { isDaemon = true }
         }
@@ -163,7 +176,7 @@ class QueueConsumer(
             } catch (_: Exception) {
                 // 心跳刷新失败不阻断主流程（下次 tick 重试；任务真死由 reclaim 兜底）
             }
-        }, 5, 5, TimeUnit.SECONDS)
+        }, HEARTBEAT_INTERVAL_S, HEARTBEAT_INTERVAL_S, TimeUnit.SECONDS)
         try {
             val input = ReconstructInput(
                 itemId = item.id!!,
@@ -189,10 +202,10 @@ class QueueConsumer(
             val isTranscribeTask = TaskActionCodec.isTranscribeAction(input.taskAction) ||
                 input.taskAction?.startsWith("block_transcribe") == true
             val timeoutSeconds = when {
-                isClipTask -> 180L
-                isTranscribeTask -> 600L
-                isLlmTask -> 120L
-                else -> 60L
+                isClipTask -> TASK_TIMEOUT_CLIP_S
+                isTranscribeTask -> TASK_TIMEOUT_TRANSCRIBE_S
+                isLlmTask -> TASK_TIMEOUT_LLM_S
+                else -> TASK_TIMEOUT_DEFAULT_S
             }
             // 执行侧计时（§4 卡头耗时）：耗时在重建器执行处实测，注入各产物 meta_json.elapsed_ms。
             val sw = System.nanoTime()
@@ -270,5 +283,19 @@ class QueueConsumer(
         }
         m["elapsed_ms"] = elapsedMs
         return DartJson.encode(m)
+    }
+
+    companion object {
+        /** 任务超时档（2026-10-06 分档拍板）：clip 三段串行 180s / 转写 600s / LLM 120s / 默认 60s。 */
+        const val TASK_TIMEOUT_CLIP_S = 180L
+        const val TASK_TIMEOUT_TRANSCRIBE_S = 600L
+        const val TASK_TIMEOUT_LLM_S = 120L
+        const val TASK_TIMEOUT_DEFAULT_S = 60L
+
+        /** 心跳间隔（touchTask 刷 updated_at）：reclaim 阈值须为其 12 倍余量（P1-3）。 */
+        const val HEARTBEAT_INTERVAL_S = 5L
+
+        /** 僵尸回收周期巡检间隔：processing 心跳停摆的任务最迟 ~此间隔内被巡检回收。 */
+        const val RECLAIM_SWEEP_INTERVAL_S = 60L
     }
 }

@@ -585,8 +585,10 @@ class Repository(
         }
     }
 
-    /** 回收僵尸任务：processing 且 updated_at 超时 → pending（心跳持续刷新不误杀）。 */
-    fun reclaimStaleTasks(timeoutMs: Long = 30_000L): Int {
+    /** 回收僵尸任务：processing 且 updated_at 超时 → pending（心跳持续刷新不误杀）。
+     *  默认 60s = 心跳 5s 的 12 拍余量（P1-3）：30s 时 DB 写锁竞争/GC 停顿延迟 >25s 即误回收
+     *  活跃长任务重跑（循环放大）；真死任务检测延迟的代价由 QueueConsumer 周期巡检兜底。 */
+    fun reclaimStaleTasks(timeoutMs: Long = 60_000L): Int {
         val threshold = System.currentTimeMillis() - timeoutMs
         return conn.prepareStatement(
             "UPDATE ai_task_queue SET status = 'pending' WHERE status = 'processing' " +
