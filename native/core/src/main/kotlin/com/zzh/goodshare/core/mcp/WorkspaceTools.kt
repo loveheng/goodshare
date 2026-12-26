@@ -1,5 +1,7 @@
 package com.zzh.goodshare.core.mcp
 
+import com.zzh.goodshare.core.data.listTemplates
+import com.zzh.goodshare.core.data.listWorkspaces
 import com.zzh.goodshare.core.action.AddToWorkspaceCommand
 import com.zzh.goodshare.core.action.CommandActor
 import com.zzh.goodshare.core.action.CreateTemplateCommand

@@ -1,6 +1,8 @@
 package com.zzh.goodshare.core.mcp
 
 import com.zzh.goodshare.core.data.Repository
+import com.zzh.goodshare.core.data.byIdTemplate
+import com.zzh.goodshare.core.data.listTemplates
 import com.zzh.goodshare.core.model.Template
 import java.io.File
 import java.text.SimpleDateFormat

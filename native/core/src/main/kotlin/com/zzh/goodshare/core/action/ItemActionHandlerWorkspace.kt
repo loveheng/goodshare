@@ -1,6 +1,18 @@
 package com.zzh.goodshare.core.action
 
 import com.zzh.goodshare.core.data.TaskActionCodec
+// P1-1 拆解：Repository 工作区/模板方法迁为扩展（RepositoryWorkspaceTemplate.kt），跨包调用须显式 import
+import com.zzh.goodshare.core.data.addToWorkspace
+import com.zzh.goodshare.core.data.byIdTemplate
+import com.zzh.goodshare.core.data.byIdWorkspace
+import com.zzh.goodshare.core.data.createTemplate
+import com.zzh.goodshare.core.data.createWorkspace
+import com.zzh.goodshare.core.data.deleteTemplate
+import com.zzh.goodshare.core.data.deleteWorkspace
+import com.zzh.goodshare.core.data.listWorkspaceItems
+import com.zzh.goodshare.core.data.removeFromWorkspace
+import com.zzh.goodshare.core.data.renameWorkspace
+import com.zzh.goodshare.core.data.updateTemplate
 
 /** 工作区与内容生产模板命令——自 ItemActionHandler 巨石类原样迁出（P1-1 拆解第一刀）。
  *  internal 扩展函数形态：dispatch() 调用点零改动、行为零变化（:core:test 564 例安全网）。

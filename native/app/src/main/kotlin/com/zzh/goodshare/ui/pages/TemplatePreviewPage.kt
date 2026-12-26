@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.zzh.goodshare.core.data.listTemplates
+import com.zzh.goodshare.core.data.listWorkspaces
 import com.zzh.goodshare.core.model.Template
 import com.zzh.goodshare.core.model.Workspace
 import com.zzh.goodshare.mcp.AppGraph

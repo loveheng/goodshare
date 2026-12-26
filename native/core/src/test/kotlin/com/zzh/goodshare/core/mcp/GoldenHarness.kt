@@ -1,5 +1,9 @@
 package com.zzh.goodshare.core.mcp
 
+import com.zzh.goodshare.core.data.createTemplate
+import com.zzh.goodshare.core.data.createWorkspace
+import com.zzh.goodshare.core.data.listWorkspaceItems
+import com.zzh.goodshare.core.data.listWorkspaces
 import com.zzh.goodshare.core.action.ApplyAiResultCommand
 import com.zzh.goodshare.core.action.CommandActor
 import com.zzh.goodshare.core.action.DeleteForeverCommand
