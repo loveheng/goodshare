@@ -1,0 +1,83 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.zzh.goodhub.mcp",
+    "module": "goodhub-ai-client",
+    "version": "0.6.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.3.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-ai-client-0.6.0.aar",
+          "url": "goodhub-ai-client-0.6.0.aar",
+          "size": 25707,
+          "sha512": "12efd6609754509a61714240393737734db8170c5c169a1b77fa615b2a61ab28d6179f73eb3b6df0faf23a082668bc786995f3ad35dd132a8a33c3d7792c5be7",
+          "sha256": "856c57cbbd9179f013c7dffdce60c03dac821763b2a7f917e6990995ab2f3133",
+          "sha1": "1680d9cd625587a23cf36d8ceff01d5440b22576",
+          "md5": "78ee696cb093e919a54c45e1610583fb"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-ai-client-0.6.0.aar",
+          "url": "goodhub-ai-client-0.6.0.aar",
+          "size": 25707,
+          "sha512": "12efd6609754509a61714240393737734db8170c5c169a1b77fa615b2a61ab28d6179f73eb3b6df0faf23a082668bc786995f3ad35dd132a8a33c3d7792c5be7",
+          "sha256": "856c57cbbd9179f013c7dffdce60c03dac821763b2a7f917e6990995ab2f3133",
+          "sha1": "1680d9cd625587a23cf36d8ceff01d5440b22576",
+          "md5": "78ee696cb093e919a54c45e1610583fb"
+        }
+      ]
+    }
+  ]
+}

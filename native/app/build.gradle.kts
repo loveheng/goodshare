@@ -152,6 +152,9 @@ dependencies {
 
     // 仪器化测试（T2.7 真机实证）：MLKit 引擎逐个过真机
     testImplementation("junit:junit:4.13.2")
+    // McpHttpServerBodyTest 经 DriverManager 起 sqlite JDBC 连接（:core 同款测试驱动，
+    // T1.1 裁决口径）；2026-12-16 T4.9 退役时误随临时复现组一并移除，致 :app:test 红——补回。
+    testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     // Compose UI instrumented 测试（composer 尾段滚动手感回归；同 BOM 缓存组合）

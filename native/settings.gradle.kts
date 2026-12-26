@@ -14,16 +14,19 @@ pluginManagement {
 
 rootProject.name = "goodshare-native"
 
-// goodhub-mcp SDK 解析顺序（对齐 Flutter android/build.gradle.kts 同款）：
-// ① 本地离线分发件（免认证，同机开发最快；默认 /home/zzh/app/goodhub-mcp-sdk/dist/maven-repo，
-//    可用 GOODHUB_MCP_SDK_REPO 环境变量覆盖，如克隆 SDK 仓后指向其 dist/maven-repo）；
-// ② mavenLocal()（若曾 publishToMavenLocal 到 ~/.m2/repository）。
+// goodhub-mcp SDK 解析顺序（2026-12-26 CI 可复现改造）：
+// ① GOODHUB_MCP_SDK_REPO 环境变量显式覆盖（同机开发指向 SDK 仓 dist/maven-repo，最快）；
+// ② 仓内 vendored 快照 vendor/goodhub-mcp-sdk/maven-repo（免认证、跨机可复现——
+//    CI 与无 SDK 本地仓的机器走此路；来源/指纹/维护纪律见该目录 README）；
+// ③ mavenLocal()（若曾 publishToMavenLocal 到 ~/.m2/repository）。
+// 注：源仓 origin/main 尚落后于已发布 0.6.1（广播式多客户端修复未推送），克隆构建
+// 会产出语义不同的旧版——故 vendored 是短期唯一可复现事实源，见 README 切换条件。
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
     repositories {
         google()
         mavenCentral()
-        maven { url = uri(System.getenv("GOODHUB_MCP_SDK_REPO") ?: "/home/zzh/app/goodhub-mcp-sdk/dist/maven-repo") }
+        maven { url = uri(System.getenv("GOODHUB_MCP_SDK_REPO") ?: rootProject.projectDir.resolve("../vendor/goodhub-mcp-sdk/maven-repo").absolutePath) }
         mavenLocal()
     }
 }

@@ -1,0 +1,90 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.zzh.goodhub.mcp",
+    "module": "goodhub-mcp-plugin-core",
+    "version": "0.1.1",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.3.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "com.zzh.goodhub.mcp",
+          "module": "goodhub-mcp-contract",
+          "version": {
+            "requires": "0.1.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-mcp-plugin-core-0.1.1.aar",
+          "url": "goodhub-mcp-plugin-core-0.1.1.aar",
+          "size": 23595,
+          "sha512": "a57e33ecabd3d3fae31736ad7c35b2351926b1d6871ea305c5dcb2c338235f91ea1a4bd8cdde36e24c7a846b93506732aa7374df1fc457780f1aeb7e23e7b855",
+          "sha256": "6bef2dd194b55efe28673fb7b5c3d3d66007312c3ddcc5100766a5ff9f652bcc",
+          "sha1": "7cc5d95d5b2131bde076dad749d3da44e57b9151",
+          "md5": "31eefc443147b4cf6955f0a854f90594"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "com.zzh.goodhub.mcp",
+          "module": "goodhub-mcp-contract",
+          "version": {
+            "requires": "0.1.1"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-mcp-plugin-core-0.1.1.aar",
+          "url": "goodhub-mcp-plugin-core-0.1.1.aar",
+          "size": 23595,
+          "sha512": "a57e33ecabd3d3fae31736ad7c35b2351926b1d6871ea305c5dcb2c338235f91ea1a4bd8cdde36e24c7a846b93506732aa7374df1fc457780f1aeb7e23e7b855",
+          "sha256": "6bef2dd194b55efe28673fb7b5c3d3d66007312c3ddcc5100766a5ff9f652bcc",
+          "sha1": "7cc5d95d5b2131bde076dad749d3da44e57b9151",
+          "md5": "31eefc443147b4cf6955f0a854f90594"
+        }
+      ]
+    }
+  ]
+}

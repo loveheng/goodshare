@@ -1,7 +1,15 @@
-# 拾贝（goodshare）Android 云端构建
-# - push main / PR / 手动触发：仅 analyze + test 当门禁（不出包，避免每次提交都产 APK）
-# - 推送 v* 标签：analyze + test + 构建 arm64 APK + 产物上传 + 自动发 GitHub Release
-# 约定：release APK 使用 debug 签名（个人使用口径，仓库内无 keystore，勿加 secrets）
+# 拾贝（goodshare）原生 Android 云端构建（2026-12-26 切 gradlew）
+# - push main / PR / 手动触发：:core:test + :app:test + lintVitalRelease 当门禁（不出包）
+# - 推送 v* 标签：门禁 + 构建 arm64 release APK（R8）+ 产物上传 + 自动发 GitHub Release
+#
+# 依赖解析（2026-12-26 CI 可复现改造）：
+# - goodhub-mcp-plugin-core：仓内 vendored 快照 vendor/goodhub-mcp-sdk/maven-repo
+#   （免认证、跨机可复现；来源/指纹/维护纪律见该目录 README）。源仓 origin/main
+#   尚落后于已发布 0.6.1，克隆构建会产出语义不同旧版——故 vendored 是短期事实源。
+# - sherpa-onnx AAR：CI 从 k2-fsa 官方 release 下载 + sha256 钉校验（native/libs/
+#   sherpa-onnx-1.13.8.aar.sha256）；AAR 本体 48M 不入库。
+# - 签名：release 走 .env 的 RELEASE_*（与 goodhub 同 keystore）；CI 无 .env 时
+#   回退 debug 签名（仅 v* 产物可装但 Binder signature 权限拒绑——发布前须配 secrets）。
 
 name: android-ci
 
@@ -20,67 +28,82 @@ concurrency:
 permissions:
   contents: write # 仅 Release 步骤需要（写 tag release）
 
+env:
+  # 与本地工具链对齐（goodshare-native-workflow skill：Kotlin 2.4.0 / AGP 9.1.0 / Gradle 9.3.1 / Java 21）
+  JAVA_VERSION: '21'
+  SHERPA_ONNX_VERSION: '1.13.8'
+  SHERPA_ONNX_AAR_SHA256: '633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96'
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # Gradle 9.3.1 需要 JDK 17+；与本地工具链对齐
+      # Gradle 9.3.1 需要 JDK 21（与本地 jvmToolchain 21 对齐）
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: ${{ env.JAVA_VERSION }}
           cache: gradle
 
-      # 版本锁定与本地一致（workflow skill：Flutter 3.47.5 stable）
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: 3.47.5
-          channel: stable
-          cache: true
-
-      # 以下「安装 Android SDK + 构建 + 上传」仅在推送 v* 标签时执行，
-      # 避免每次推 main/PR 都产出一个 APK 包（用户要求：只推新标签才打包）。
-      # 注意包名是 platforms;android-37.0（带 .0，因该 API 37 平台含 ExtensionLevel，
-      # sdkmanager 列表里就是 android-37.0；写 android-37 会报「找不到包」）。
-      # 与本地 ~/android-sdk 口径一致：platforms;android-37.0 + build-tools;36.0.0。
-      # 该 action 会自动设 ANDROID_HOME。
-      - name: 安装 Android SDK（compileSdk 37 / build-tools 36.0.0）
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Android SDK：platforms 装 36+37.0 双档——build.gradle.kts 基线 compileSdk 36，但
+      # 本机实测存在机器级 init.d 抬底（androidx 新依赖 minCompileSdk 37 时 AGP 直接失败，
+      # ~/.gradle/init.d/zz-compile-sdk-floor.gradle，非仓内资产）；CI 无法预知依赖演化，
+      # 双档并存让两种 compileSdk 值都编得过（android-37.0 带 .0 后缀，sdkmanager 实名）。
+      # 与本地 ~/android-sdk 口径一致：platforms;android-36 + android-37.0 + build-tools;36.0.0。
+      - name: 安装 Android SDK（compileSdk 36 基线 / 37.0 抬底档）
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platforms;android-37.0 build-tools;36.0.0 platform-tools'
+          packages: 'platforms;android-36 platforms;android-37.0 build-tools;36.0.0 platform-tools'
 
-      - name: 依赖
-        run: flutter pub get
+      # 缓存 gradle wrapper 分发包（与 setup-java 的 gradle cache 互补：后者缓存依赖，前者缓存 distribution）
+      - name: 缓存 Gradle wrapper
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/wrapper/dists
+          key: gradle-wrapper-${{ runner.os }}-${{ hashFiles('native/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-wrapper-${{ runner.os }}-
 
-      - name: 静态检查（0 issue 交付线）
-        run: flutter analyze
+      # sherpa-onnx AAR 下载（AAR 不入仓——48M；从 k2-fsa 官方 release 拉 + sha256 钉校验）
+      - name: 下载 sherpa-onnx AAR
+        run: |
+          mkdir -p native/libs
+          AAR="native/libs/sherpa-onnx-${SHERPA_ONNX_VERSION}.aar"
+          if [ ! -f "$AAR" ]; then
+            echo "下载 sherpa-onnx ${SHERPA_ONNX_VERSION} AAR…"
+            curl -fsSL -o "$AAR" \
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/sherpa-onnx-${SHERPA_ONNX_VERSION}.aar"
+          else
+            echo "sherpa-onnx AAR 已缓存，跳过下载"
+          fi
+          echo "${SHERPA_ONNX_AAR_SHA256}  $AAR" | sha256sum -c -
 
-      - name: 单测（全过交付线）
-        run: flutter test --timeout 60s
+      # 门禁：:core:test（564 例 JVM 单测）+ :app:test（46 例）+ lintVitalRelease（release 关键 lint）
+      # 注：:app:test 仅 JVM 单测（10 文件 46 例），UI 仪器测试（androidTest 7 文件）需真机，不在 CI 跑。
+      - name: 单测（:core + :app JVM）
+        working-directory: native
+        run: ./gradlew --console=plain :core:test :app:test
 
-      # goodhub-mcp SDK 解析（v* 构建才跑 Gradle）：本地离线路径在 CI 跑机不存在、
-      # SDK 仓 dist/ 又 gitignore 未随仓提交，故走 GitHub Packages 公网坐标
-      # （android/build.gradle.kts）。公开包若支持匿名读取即可直连；跨仓 read:packages 受限时
-      # 须在仓库 Secrets 配 GH_PACKAGES_TOKEN（scope 含 read:packages 的 PAT）。
-      - name: 注入 SDK Packages 令牌（如已配置）
+      - name: Lint（release 关键检查）
+        working-directory: native
+        run: ./gradlew --console=plain :app:lintVitalRelease
+
+      # 以下「构建 + 上传 + 发布」仅在推送 v* 标签时执行
+      # 签名：CI 无 .env → 回退 debug 签名（build.gradle.kts:30-47 缺凭据回退逻辑）。
+      # 正式发布须配 RELEASE_* secrets（同 keystore 与 goodhub 对齐，否则 Binder 拒绑）。
+      - name: 构建 Release APK（arm64，R8）
         if: startsWith(github.ref, 'refs/tags/v')
-        run: echo "GH_PACKAGES_TOKEN=${{ secrets.GH_PACKAGES_TOKEN }}" >> "$GITHUB_ENV"
-
-      # 只构建 arm64-v8a（2026-09-27 决策）。注意：--target-platform 必须配合
-      # --split-per-abi 才会真正裁 ABI（单用仍产出三架构包），产物为 app-arm64-v8a-release.apk
-      # 仅推送 v* 标签时打包（平时推 main/PR 只跑 analyze+test 门禁，不出包）。
-      - name: 构建 Release APK（arm64）
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+        working-directory: native
+        run: ./gradlew --console=plain :app:assembleRelease
 
       - name: 计算校验和
         if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: native
         run: |
-          cd build/app/outputs/flutter-apk
-          sha256sum app-arm64-v8a-release.apk | tee sha256sums.txt
+          cd app/build/outputs/apk/release
+          sha256sum app-release.apk | tee sha256sums.txt
 
       - name: 上传构建产物
         if: startsWith(github.ref, 'refs/tags/v')
@@ -88,8 +111,8 @@ jobs:
         with:
           name: app-release-${{ github.sha }}
           path: |
-            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-            build/app/outputs/flutter-apk/sha256sums.txt
+            native/app/build/outputs/apk/release/app-release.apk
+            native/app/build/outputs/apk/release/sha256sums.txt
           if-no-files-found: error
 
       - name: 发布 Release（仅 v* 标签）
@@ -97,7 +120,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
-            build/app/outputs/flutter-apk/sha256sums.txt
+            native/app/build/outputs/apk/release/app-release.apk
+            native/app/build/outputs/apk/release/sha256sums.txt
           body: |
-            拾贝 ${{ github.ref_name }}（debug 签名，个人使用，仅 arm64-v8a）
+            拾贝 ${{ github.ref_name }}（arm64-v8a，R8 缩减）
+            > 签名：CI 无 .env 时回退 debug 签名——正式发布须配 RELEASE_* secrets
+            > 与 goodhub 同 keystore，否则 Binder signature 权限拒绑。

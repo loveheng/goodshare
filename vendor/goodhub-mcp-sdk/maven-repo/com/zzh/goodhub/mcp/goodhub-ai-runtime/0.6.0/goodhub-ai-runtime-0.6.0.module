@@ -1,0 +1,111 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.zzh.goodhub.mcp",
+    "module": "goodhub-ai-runtime",
+    "version": "0.6.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.3.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "com.zzh.goodhub.mcp",
+          "module": "goodhub-mcp-contract",
+          "version": {
+            "requires": "0.6.0"
+          }
+        },
+        {
+          "group": "com.zzh.goodhub.mcp",
+          "module": "goodhub-ai-client",
+          "version": {
+            "requires": "0.6.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-ai-runtime-0.6.0.aar",
+          "url": "goodhub-ai-runtime-0.6.0.aar",
+          "size": 32069,
+          "sha512": "b2e14edb17949123754bd3da07fae452ab6789590ef0a2a89f190b9f18b72a5856e219a3bec3ce785052cdb20fe04c1a47f436ecf64719948bd6f383ac410669",
+          "sha256": "ad6cfeaccde4a12b22c5d14091761af14e2f54e3bf32a7f900cf324147d8a722",
+          "sha1": "08356296af11c1ceceaf2ed1518ab6cb071c6a04",
+          "md5": "5196e41d30b5e28acd50961fc58d1519"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlinx",
+          "module": "kotlinx-coroutines-core",
+          "version": {
+            "requires": "1.9.0"
+          }
+        },
+        {
+          "group": "com.zzh.goodhub.mcp",
+          "module": "goodhub-mcp-contract",
+          "version": {
+            "requires": "0.6.0"
+          }
+        },
+        {
+          "group": "com.zzh.goodhub.mcp",
+          "module": "goodhub-ai-client",
+          "version": {
+            "requires": "0.6.0"
+          }
+        },
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-ai-runtime-0.6.0.aar",
+          "url": "goodhub-ai-runtime-0.6.0.aar",
+          "size": 32069,
+          "sha512": "b2e14edb17949123754bd3da07fae452ab6789590ef0a2a89f190b9f18b72a5856e219a3bec3ce785052cdb20fe04c1a47f436ecf64719948bd6f383ac410669",
+          "sha256": "ad6cfeaccde4a12b22c5d14091761af14e2f54e3bf32a7f900cf324147d8a722",
+          "sha1": "08356296af11c1ceceaf2ed1518ab6cb071c6a04",
+          "md5": "5196e41d30b5e28acd50961fc58d1519"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- This module was also published with a richer model, Gradle metadata,  -->
+  <!-- which should be used instead. Do not delete the following line which  -->
+  <!-- is to indicate to Gradle or any Gradle module metadata file consumer  -->
+  <!-- that they should prefer consuming it instead. -->
+  <!-- do_not_remove: published-with-gradle-metadata -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.zzh.goodhub.mcp</groupId>
+  <artifactId>goodhub-mcp-plugin-core</artifactId>
+  <version>0.1.1</version>
+  <packaging>aar</packaging>
+  <name>GoodHub MCP Plugin Core</name>
+  <description>GoodHub 本地插件接入 SDK：GoodHubPluginService 基类 + @McpTool 注解 + 反射派发器。零第三方依赖、零 Flutter 依赖，业务逻辑在 Dart 的宿主可重写 handleJsonRpc 接管路由。</description>
+  <url>https://github.com/loveheng/goodhub-mcp-sdk</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://github.com/loveheng/goodhub-mcp-sdk/blob/main/LICENSE</url>
+    </license>
+  </licenses>
+  <dependencies>
+    <dependency>
+      <groupId>com.zzh.goodhub.mcp</groupId>
+      <artifactId>goodhub-mcp-contract</artifactId>
+      <version>0.1.1</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>2.2.10</version>
+      <scope>compile</scope>
+    </dependency>
+  </dependencies>
+</project>

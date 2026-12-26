@@ -18,13 +18,14 @@ description: 拾贝 goodshare 原生版（native-rewrite，Kotlin+Compose）工�
 | AGP | 9.1.0（内置 Kotlin，不挂 kotlin-android） | goodTools 验证 |
 | Java | 21（jvmToolchain） | 本机 |
 | Compose BOM | 2024.12.01 + activity-compose 1.9.3 | goodTools 缓存组合 |
-| SDK 基线 | compileSdk 37 / minSdk 34 / targetSdk 34 | 对齐 Flutter 侧（评估 §3；targetSdk 固定 34=dataSync 6h 限制） |
+| SDK 基线 | compileSdk 36 / minSdk 34 / targetSdk 34 | native/app/build.gradle.kts 实然；targetSdk 固定 34=dataSync 6h 限制（评估 §3） |
 
 ## 命令唯一出处
 
 ```sh
-# 单测（pre-commit-gate 对 native/ 改动自动跑；warm ~5s）
-cd native && ./gradlew :core:test
+# 单测（pre-commit-gate 对 native/ 改动自动跑 :core:test :app:test，与 CI 门禁同口径；warm ~5s）
+cd native && ./gradlew :core:test :app:test
+# :app:test 需 sqlite-jdbc 测试依赖（McpHttpServerBodyTest 经 DriverManager 起库，:core 同款驱动）——删依赖前先看此测试
 # 依赖：rich_text Rust 核心（T1.7 裁决 B，JNA 直连）——查找序 RICH_TEXT_LIB 环境变量 >
 # jna.library.path > 兄弟仓 ../rich_text/native/rich_text_uniffi/target/{release,debug} 产物；
 # 缺失时 fail-closed 报错（先 cargo build 或设 RICH_TEXT_LIB）
@@ -44,3 +45,10 @@ adb shell am start -n com.zzh.goodshare/com.zzh.goodshare.MainActivity
 - R8 keep 三缺口预登记在 `native/app/proguard-rules.pro`（sherpa_onnx JNI / rich_text uniffi / goodhub SDK @McpTool 反射），依赖落地轮逐条实证后启用。
 - Flutter 侧（lib/ test/ android/）**冻结只读**：参照系保绿（`flutter test` 790 例照跑），禁加功能；迁移期新需求绝对冻结，唯一开口 = 阻断 E0~E5 施工或门禁判定的缺陷修复（评估 §7）。
 - `native/local.properties` 不入库（.gitignore）；SDK 路径变更只改它，勿动 gradle 文件。
+
+## 依赖解析与 CI 构建（2026-12-26 改造）
+
+- **goodhub-mcp-plugin-core 解析序**（`native/settings.gradle.kts`）：① `GOODHUB_MCP_SDK_REPO` 环境变量（同机开发指向 SDK 仓 `dist/maven-repo`，最快）→ ② **仓内 vendored 快照 `vendor/goodhub-mcp-sdk/maven-repo`**（默认，免认证跨机可复现）→ ③ mavenLocal()。vendored 是短期唯一可复现事实源——SDK 源仓 origin/main 尚落后于已发布 0.6.1（广播式多客户端修复未推送），克隆构建会产出语义不同旧版；来源/指纹/升级纪律见 `vendor/goodhub-mcp-sdk/README.md`。
+- **sherpa-onnx AAR 不入库**（`native/libs/` 被 gitignore，仅 `*.aar.sha256` 指纹入库）：本地手动下载放 `native/libs/sherpa-onnx-1.13.8.aar`（官方 release：`https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar`，sha256 `633c2432…bd96` 与 `native/libs/sherpa-onnx-1.13.8.aar.sha256` 对账）；CI 自动下载 + 校验（`.github/workflows/android.yml`）。
+- **CI**（`.github/workflows/android.yml`）：push main/PR 跑 `:core:test :app:test` + `lintVitalRelease` 门禁；v* 标签另出 arm64 release APK（R8）+ GitHub Release。签名凭据走 `.env` 的 RELEASE_*（CI 无 .env 回退 debug 签名，正式发布须配 secrets——与 goodhub 同 keystore 否则 Binder 拒绑）。
+- jniLibs 纯 arm64-v8a（T5.5 拍板）：`rich_text_uniffi.so` 仅 arm64 一份在仓，v7a 残留已清（2026-12-26）。

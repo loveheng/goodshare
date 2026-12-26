@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd" xmlns="http://maven.apache.org/POM/4.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <!-- This module was also published with a richer model, Gradle metadata,  -->
+  <!-- which should be used instead. Do not delete the following line which  -->
+  <!-- is to indicate to Gradle or any Gradle module metadata file consumer  -->
+  <!-- that they should prefer consuming it instead. -->
+  <!-- do_not_remove: published-with-gradle-metadata -->
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.zzh.goodhub.mcp</groupId>
+  <artifactId>goodhub-ai-runtime</artifactId>
+  <version>0.6.0</version>
+  <packaging>aar</packaging>
+  <name>GoodHub AI Runtime</name>
+  <description>GoodHub 对外 AI 能力消费方实现件：连接生命周期 / _async 关联 / phase 翻译 / ai/cancel 映射（ai/complete 契约 0.4.0）。</description>
+  <url>https://github.com/loveheng/goodhub-mcp-sdk</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://github.com/loveheng/goodhub-mcp-sdk/blob/main/LICENSE</url>
+    </license>
+  </licenses>
+  <dependencies>
+    <dependency>
+      <groupId>com.zzh.goodhub.mcp</groupId>
+      <artifactId>goodhub-mcp-contract</artifactId>
+      <version>0.6.0</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>com.zzh.goodhub.mcp</groupId>
+      <artifactId>goodhub-ai-client</artifactId>
+      <version>0.6.0</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlin</groupId>
+      <artifactId>kotlin-stdlib</artifactId>
+      <version>2.2.10</version>
+      <scope>compile</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlinx</groupId>
+      <artifactId>kotlinx-coroutines-core</artifactId>
+      <version>1.9.0</version>
+      <scope>runtime</scope>
+    </dependency>
+  </dependencies>
+</project>

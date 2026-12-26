@@ -1,13 +1,16 @@
 #!/bin/sh
 # pre-commit 聚合门禁：提交前机械拦截——docs-lint 文档规范 + native 单测。
-# 复用既有单工具而非重写规则；无 docs/ 改动则跳过 docs-lint，无 native/ 改动则跳过 :core:test。
+# 复用既有单工具而非重写规则；无 docs/ 改动则跳过 docs-lint，无 native/ 改动则跳过 native 测试。
 # 2026-11-23 T5.6 切换点：Flutter 面退役（归档 tag flutter-pre-retire），
 # 原 lib/ 分支的 arch-guard（Dart 分层护栏）随之移除——native 架构护栏由 Gradle/lint 承担。
+# 2026-12-26 CI 改造同轮：native 测试从 :core:test 扩为 :core:test :app:test
+# （与 CI 门禁同口径；此前 :app:test 46 例不在任何门禁内——McpHttpServerBodyTest
+# 因 sqlite-jdbc 依赖被误删而红了一个多星期无人发现，即此洞的实证）。
 #
 # toolbox-script
 # format: v1
 # name: pre-commit-gate
-# summary: 提交前门禁：按改动范围分派 docs-lint（docs/）、:core:test（native/），任一 FAIL 拒绝提交
+# summary: 提交前门禁：按改动范围分派 docs-lint（docs/）、:core:test :app:test（native/），任一 FAIL 拒绝提交
 # trigger: pre-commit
 # after: docs-lint
 # cat: test
@@ -21,7 +24,7 @@ ROOT=''; DOC_TOUCHED=0; NATIVE_TOUCHED=0; SELF_TEST=0; JSON_ONLY=0
 usage() {
   cat <<'EOF'
 用法: pre-commit-gate.sh [选项]      （toolbox run pre-commit-gate [选项] 等价）
-  提交前门禁：git 取暂存区改动，涉及 docs/ 跑 docs-lint，涉及 native/ 跑 :core:test；
+  提交前门禁：git 取暂存区改动，涉及 docs/ 跑 docs-lint，涉及 native/ 跑 :core:test :app:test；
   任一 FAIL → exit 1 拒绝提交（规则本身在各自工具内，本脚本只做分派与聚合）。
 选项:
   --root <目录>  指定仓库根（默认 git 顶层 / 当前目录）
@@ -67,9 +70,9 @@ run() {
     fi
   fi
   if [ "$NATIVE_TOUCHED" -gt 0 ]; then
-    echo "==> pre-commit-gate: native/ 有改动，跑 :core:test"
+    echo "==> pre-commit-gate: native/ 有改动，跑 :core:test :app:test"
     if [ -x "$ROOT/native/gradlew" ]; then
-      (cd "$ROOT/native" && ./gradlew -q :core:test) || { rc=1; agg=$((agg+1)); }
+      (cd "$ROOT/native" && ./gradlew -q :core:test :app:test) || { rc=1; agg=$((agg+1)); }
     else
       echo "FAIL native/gradlew 缺失或不可执行，native/ 改动无法验证（fail-closed）"
       rc=1; agg=$((agg+1))

@@ -3,5 +3,7 @@ build/
 .kotlin/
 local.properties
 
-# 第三方引擎 AAR（外部获取：见 goodshare-native-workflow skill 下载令，不入仓）
-libs/
+# 第三方引擎 AAR（外部获取：CI 从 k2-fsa 官方 release 下载 + sha256 钉校验，
+# 本地手动下载放这里；AAR 本体不入库，仅 sha256 指纹文件入库供 CI 与本地对账）
+libs/*
+!libs/*.aar.sha256

@@ -1,0 +1,76 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.zzh.goodhub.mcp",
+    "module": "goodhub-mcp-contract",
+    "version": "0.2.0",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.3.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-mcp-contract-0.2.0.aar",
+          "url": "goodhub-mcp-contract-0.2.0.aar",
+          "size": 8210,
+          "sha512": "f010e7252819a6ce63fcd14cc3155279e866e3f6d760ea749ed6e0399701316a509ac43a2e1e486c1b0b0ddaffb5c191fd6070ac66681795e632738fee5c00e6",
+          "sha256": "15d751e235da3e6509da1b2371fdbe290cd22c62e0cefee07df4a19aa5ef310d",
+          "sha1": "209d908c6a5adac8a8e9e5f8dc523dff20694a04",
+          "md5": "27f4ee144b6c93f7de7be499b510a179"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.jetbrains.kotlin",
+          "module": "kotlin-stdlib",
+          "version": {
+            "requires": "2.2.10"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "goodhub-mcp-contract-0.2.0.aar",
+          "url": "goodhub-mcp-contract-0.2.0.aar",
+          "size": 8210,
+          "sha512": "f010e7252819a6ce63fcd14cc3155279e866e3f6d760ea749ed6e0399701316a509ac43a2e1e486c1b0b0ddaffb5c191fd6070ac66681795e632738fee5c00e6",
+          "sha256": "15d751e235da3e6509da1b2371fdbe290cd22c62e0cefee07df4a19aa5ef310d",
+          "sha1": "209d908c6a5adac8a8e9e5f8dc523dff20694a04",
+          "md5": "27f4ee144b6c93f7de7be499b510a179"
+        }
+      ]
+    }
+  ]
+}
