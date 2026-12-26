@@ -187,15 +187,18 @@ private fun SummaryCard(item: InboxItem, tasks: List<Map<String, Any?>>, command
     val canProcess = item.bodyText.trim().isNotEmpty()
 
     // 形态 B 判据：仅远程任务、status=pending、updated_at 距今 >10s（时间阈值非通道探测）
+    val pendingRemote = tasks.filter {
+        (it["status"] as? String) == "pending" && REMOTE_TASK_ACTIONS.contains(it["task_action"] as? String)
+    }
     var tick by remember { mutableStateOf(0L) }
-    LaunchedEffect(tasks) {
+    // 5s 心跳仅在途供电：无 pending 远程任务时 formB 恒 false，停表防摘要卡
+    // 空转周期性重组撞滚动（2026-12-20 滑动卡顿优化）
+    LaunchedEffect(tasks, pendingRemote.isEmpty()) {
+        if (pendingRemote.isEmpty()) return@LaunchedEffect
         while (true) {
             tick = System.currentTimeMillis()
             delay(5000)
         }
-    }
-    val pendingRemote = tasks.filter {
-        (it["status"] as? String) == "pending" && REMOTE_TASK_ACTIONS.contains(it["task_action"] as? String)
     }
     val formB = pendingRemote.any {
         val at = (it["updated_at"] as? Number)?.toLong() ?: 0L

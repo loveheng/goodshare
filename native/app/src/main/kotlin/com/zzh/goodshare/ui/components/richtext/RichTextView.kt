@@ -88,14 +88,23 @@ fun RichTextView(
 }
 
 /** 页面级嵌入（contentSlivers/SliverList 虚拟化对位）：块级 item 并入外层
- *  LazyColumn——详情页 T4.9 正文消费面，严禁包盒组件降级 shrinkWrap。 */
+ *  LazyColumn——详情页 T4.9 正文消费面，严禁包盒组件降级 shrinkWrap。
+ *
+ *  块级稳定 key（内容哈希+重数后缀）：bodyText 变化（编辑提交/AI 写回/段插入）时
+ *  未变块保持身份、不按位置重绑全量重组（2026-12-20 滑动卡顿优化）；RichBlock 全族
+ *  data class 结构化 equals，相同内容块必同哈希——重数后缀防同内容块撞 key 崩溃。 */
 fun LazyListScope.richBlockItems(
     blocks: List<RichBlock>,
     serif: Boolean = false,
     onTodoToggle: ((text: String, done: Boolean) -> Unit)? = null,
     todoDone: ((text: String) -> Boolean)? = null,
 ) {
-    itemsIndexed(blocks) { i, b ->
+    val keyOccurrences = HashMap<Int, Int>()
+    itemsIndexed(blocks, key = { _, b ->
+        val h = b.hashCode()
+        val n = keyOccurrences.merge(h, 1, Int::plus) ?: 1
+        "$h#$n"
+    }) { i, b ->
         Box(Modifier.padding(bottom = if (i == blocks.lastIndex) 0.dp else gapAfter(b))) {
             RichBlockItem(b, serif, onTodoToggle, todoDone)
         }

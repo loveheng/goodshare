@@ -129,17 +129,34 @@ fun buildRichInlineSpans(
     }
 }
 
+/** 跨离组行内模型注册表（2026-12-20 滑动手感优化 A）：rememberRichInline 重建时对
+ *  每个行内码/数学节点跑 TextMeasurer.measure（完整文本布局，毫秒级）——LazyColumn
+ *  离组 dispose 摧毁 remember，回滚=可见块全量重测量（长文滑动跟手差的主因之一）。
+ *  锚 nodes 列表（解析块在 bodyText 生命周期内稳定；模型是内容纯函数，结构化等值
+ *  键安全）跨离组存活；base 结构化等值 + scheme 实例同一双校验，主题切换自动失效
+ *  重建。WeakHashMap 随块生命周期回收；组合主线程独占访问，无需加锁。 */
+private class InlineModelEntry(val base: TextStyle, val scheme: ColorScheme, val model: RichInlineModel)
+
+private val inlineModelRegistry = java.util.WeakHashMap<List<InlineNode>, InlineModelEntry>()
+
 @Composable
 fun rememberRichInline(nodes: List<InlineNode>, base: TextStyle): RichInlineModel {
     val scheme = MaterialTheme.colorScheme
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     return remember(nodes, base, scheme) {
-        val content = mutableMapOf<String, InlineTextContent>()
-        val text = buildRichInlineSpans(nodes, base, scheme) { id, node ->
-            content[id] = makeInlineContent(node, base, scheme, measurer, density)
+        val cached = inlineModelRegistry[nodes]
+        if (cached != null && cached.base == base && cached.scheme === scheme) {
+            cached.model
+        } else {
+            val content = mutableMapOf<String, InlineTextContent>()
+            val text = buildRichInlineSpans(nodes, base, scheme) { id, node ->
+                content[id] = makeInlineContent(node, base, scheme, measurer, density)
+            }
+            val model = RichInlineModel(text, content)
+            inlineModelRegistry[nodes] = InlineModelEntry(base, scheme, model)
+            model
         }
-        RichInlineModel(text, content)
     }
 }
 

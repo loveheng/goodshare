@@ -602,11 +602,14 @@ private fun DetailContent(
         doShare(DetailShareScope(appendix = hasAppendix && shareAppendix, inspiration = shareInspiration))
     }
 
+    val blocks = remember(item.bodyText) { RichTextNative.parseRichBlocks(item.bodyText) }
     // ── 待办 lookup（字面 [x] 兜底：todoState 无记录时显示解析器 done——宿主 lookup 优先）──
-    val todoLiteral = remember(item.bodyText) {
+    // 与 blocks 同源派生：此前此处对同一 bodyText 独立二次 parseRichBlocks——长文双份
+    // 同步主线程解析撞帧预算（滚动/AI 写回路径卡顿源之一，2026-12-20 滑动优化）
+    val todoLiteral = remember(blocks) {
         val m = mutableMapOf<String, Boolean>()
-        fun walk(blocks: List<RichBlock>) {
-            for (b in blocks) when (b) {
+        fun walk(bs: List<RichBlock>) {
+            for (b in bs) when (b) {
                 is RichBlock.ListBlock -> for (li in b.items) {
                     val d = li.done
                     if (d != null) {
@@ -617,10 +620,9 @@ private fun DetailContent(
                 else -> {}
             }
         }
-        walk(RichTextNative.parseRichBlocks(item.bodyText))
+        walk(blocks)
         m
     }
-    val blocks = remember(item.bodyText) { RichTextNative.parseRichBlocks(item.bodyText) }
 
     val hasActiveTask = tasks.any {
         (it["status"] as? String) == "pending" || (it["status"] as? String) == "processing"
@@ -813,17 +815,19 @@ private fun DetailContent(
                                 },
                             ),
                         )
+                        // 页面级 item 稳定 key：条件项（附件行/译文附录）出现消失时，
+                        // 后续项不再按位置重绑全量重组（2026-12-20 滑动卡顿优化）
                         attachmentLine(item)?.let { line ->
-                            item { AttachmentLine(line) }
+                            item(key = "attachment") { AttachmentLine(line) }
                         }
                         // 灵感区（AI 产出区+灵感输入）；分享采集期按勾选收起灵感卡
-                        item { InspirationSection(item, tasks, commands, hideInspiration = shareScope?.inspiration == false) }
+                        item(key = "inspiration") { InspirationSection(item, tasks, commands, hideInspiration = shareScope?.inspiration == false) }
                         if (item.hasTranslation) {
-                            item { TranslationAppendix(item) } // 译文附录（无框，P0-1 不进骑框签卡）
+                            item(key = "translation") { TranslationAppendix(item) } // 译文附录（无框，P0-1 不进骑框签卡）
                         }
-                        item { TaskStatusLine(tasks) }
-                        item { SourceLine(item) }
-                        item {
+                        item(key = "taskStatus") { TaskStatusLine(tasks) }
+                        item(key = "source") { SourceLine(item) }
+                        item(key = "footer") {
                             Column(
                                 Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
