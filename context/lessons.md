@@ -216,3 +216,7 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 ## native-rewrite
 
 【Compose State 快照构造即播种】UI 可观测列表快照（`segsView` 之类 `mutableStateOf<List>`）初值设 `emptyList()`、只靠 `reflect()`/`loadRows()` 副作用填充 ➔ 宿主首次组合（`ComponentActivity` 测试空壳、详情页初次进编辑态）只构造 State 不调装载口 → LazyColumn items 为 `[0,0)`，测试报 `Can't scroll to index N, out of bounds`，真机表现为首次进入空白直到用户操作触发 reflect ➔ 修法=构造时以引擎数据播种初值 (`doc.segs.toList()`)，装载口仍保留供后续重载；测试构造 State 后若未走宿主装载路径即复现此坑，修实现后原测试即为回归守卫 (源: AVD instrumentation / editor-issue-audit)
+
+【R8-JNI签名锁死】JNI `GetStaticMethodID` 按**完整签名描述符串**反查（含参数与返回类型的类名），Java 侧 `-keep class X { *; }` 只保类名/方法名/参数类型——返回类型或参数类型的类被 R8 改名即描述符失配 → `UnsatisfiedLinkError: Can't obtain static method ...`；唯一调用方在 JNI（Java 面零调用者、纯死代码面）的方法连依赖类型一起被裁/改名，六类白名单式局部 keep 防不住，须包级 keep（`-keep class com.sun.jna.** { *; }`）。实证链：`Native.fromNative(Class,Object)` 返回类型 `NativeMapped` 被改名 lu2 → JNA initIDs 反查失败 → rich_text 首次使用（条目标题 rtTitleToPlain）即崩 | 回归: apkanalyzer dex packages 验 release 中 `fromNative(java.lang.Class,java.lang.Object)` 返回类型原名 (源: editor-issue-audit release 保存闪退)
+
+【R8-services变体作用域】`src/main/resources` 进**全部变体**——debug-only 依赖（debugImplementation coroutines-test）的 ServiceLoader 注册文件必须随依赖落 `src/debug/resources`；放 main 则 release 带悬空 provider 条目（services 文件列了 APK 里不存在的类），任何未捕获协程异常走到 `CoroutineExceptionHandlerImplKt.<clinit>` 装配 handler 时 ServiceLoader 迭代到该条目即 `ServiceConfigurationError` 崩（R8 资源收缩器只改写 kept 类的 provider 行，悬空行原样保留） | 回归: CoroutineServicesResourceTest（main 无 test provider + debug 双条目）+ unzip release 验 services 无 coroutines.test 字样 (源: editor-issue-audit release 保存闪退)

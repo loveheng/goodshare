@@ -147,6 +147,14 @@ class RichBlocksRoundTripTest {
     }
 
     @Test
+    fun `表格 serialize 往返幂等`() {
+        // 2026-12-27 表格排查钉样：Rust serialize 表格块在块间补空行、分隔行输出
+        // `:---` 对齐形态——二次 parse 仍 TableBlock，往返逐节点相等不降级
+        expectRoundtrip("前段\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n后段")
+        expectRoundtrip("| 名称 | 数量 |\n| :--- | :---: |\n| 苹果 | 3 |")
+    }
+
+    @Test
     fun `未闭合围栏不抛异常且保留内容`() {
         val blocks = parse("```dart\nvoid main() {}")
         val code = blocks.first() as RichBlock.CodeBlock

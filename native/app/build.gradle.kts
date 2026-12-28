@@ -165,7 +165,12 @@ dependencies {
     // （ServiceLoader 报 "Exception handler was not found"）——显式合并进测试 APK
     androidTestImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     // ExceptionCollectorAsService 须在 app 侧 classloader 可见（插桩 app APK 资源优先、
-    // 测试 APK 类对其不可见），debug-only 不进 release 产物
+    // 测试 APK 类对其不可见）。debug-only 不进 release 产物——**services 注册文件必须
+    // 随依赖同变体落 src/debug/resources**：曾放 main 源集，悬空 test provider 随资源进
+    // release 包，未捕获协程异常走到 CoroutineExceptionHandlerImplKt.<clinit> 时
+    // ServiceLoader 迭代到不存在的类即 ServiceConfigurationError 崩（2026-12-27 模拟器
+    // 实证：速记「保存」后闪退）；release 回落 kotlinx-coroutines-android AAR 自带条目。
+    // 回归钉 = CoroutineServicesResourceTest
     debugImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.10.2")
     // 夹具生成：QR 码位图（test-only，不入产物）
     androidTestImplementation("com.google.zxing:core:3.5.3")

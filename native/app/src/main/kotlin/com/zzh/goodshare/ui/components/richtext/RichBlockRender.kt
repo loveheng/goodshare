@@ -446,7 +446,11 @@ private fun TableView(t: RichBlock.TableBlock, modifier: Modifier) {
     val cols = t.header.size
     val colWidthsPx = remember(t, base) {
         List(cols) { c ->
-            var maxW = measurer.measure(AnnotatedString(t.header.getOrElse(c) { "" }), base).size.width
+            // 表头渲染 w600，列宽须按同 weight 实测（按 base 量会窄于实渲染，长表头被压换行）
+            var maxW = measurer.measure(
+                AnnotatedString(t.header.getOrElse(c) { "" }),
+                base.copy(fontWeight = FontWeight.W600),
+            ).size.width
             for (r in t.rows) {
                 maxW = maxOf(maxW, measurer.measure(AnnotatedString(r.getOrElse(c) { "" }), base).size.width)
             }

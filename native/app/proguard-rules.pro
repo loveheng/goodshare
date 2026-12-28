@@ -42,24 +42,47 @@
 -keep class com.zzh.goodshare.core.mcp.SeamTools { *; }
 -keep class com.zzh.goodshare.core.mcp.InstantTools { *; }
 
-# ⑤ JNA 核心（rich_text/JNA 直连通道）：NativeLibrary.getInstance 与 getFunction
-#    按符号名工作，Function/Pointer/Structure 的方法名解析依赖类与方法名保留。
-#    dontwarn：Native$AWT 引用桌面 java.awt.*（Android 不存在）——keep 全类后 R8
-#    解析到该死分支报缺类（missing_rules.txt 生成面），AWT 组件 Android 运行时
-#    永不可达，属无害引用，按 R8 官方生成规则 suppress。
+# ⑤ JNA 核心（rich_text/JNA 直连通道）：**必须包级 keep**（六类白名单不够——2026-12-27
+#    模拟器实证：Native.fromNative(Class,Object) 的返回类型 NativeMapped 不在白名单被
+#    R8 改名 lu2，而该方法唯一调用方是 JNI initIDs 的 GetStaticMethodID **完整签名串**
+#    反查（...Lcom/sun/jna/NativeMapped;）——描述符对不上即 UnsatisfiedLinkError，
+#    rich_text JNA 首次使用（rtTitleToPlain 渲染条目标题）即崩。包级 keep 一次性覆盖
+#    JNA 全部 JNI/反射面（CallbackReference 反射/Structure 字段反射/NativeMapped 系）。
+#    NativeLibrary.getInstance 与 getFunction 按符号名工作，类与方法名解析同需保留。
+#    dontwarn：Native$AWT 等引用桌面 java.awt.*（Android 不存在）——R8 解析到该死分支
+#    报缺类（missing_rules.txt 生成面），AWT 组件 Android 运行时永不可达，按官方生成
+#    规则 suppress。
 -dontwarn java.awt.Component
 -dontwarn java.awt.GraphicsEnvironment
 -dontwarn java.awt.HeadlessException
 -dontwarn java.awt.Window
--keep class com.sun.jna.Native { *; }
--keep class com.sun.jna.NativeLibrary { *; }
--keep class com.sun.jna.Function { *; }
--keep class com.sun.jna.Pointer { *; }
--keep class com.sun.jna.Structure { *; }
--keep class com.sun.jna.Library { *; }
--keep class com.sun.jna.CallbackReference { *; }
+-keep class com.sun.jna.** { *; }
 
 # ⑥ jlatexmath（T4.8 数学公式渲染）：manifest 声明的 ContentProvider 由系统按名实例化
 #    （ru.noties.jlatexmath.JLatexMathInitProvider——AAR 无 consumer rules，R8 曾裁 182 类）。
 -keep class ru.noties.jlatexmath.** { *; }
 -keep class org.scilab.forge.jlatexmath.** { *; }
+
+# ⑦ ML Kit 族（T2.7 OCR/分类/条码/翻译 + T4.13 文档扫描 GMS）：
+#    MlKitInitProvider（ContentProvider，系统按名实例化）经 ComponentDiscovery 反射
+#    构造各 Registrar 类（BundledLabelRegistrar / VkpRegistrar / BarcodeRegistrar /
+#    TextRegistrar / CommonComponentRegistrar / NaturalLanguageTranslateRegistrar）——
+#    无参构造被 R8 裁/改名即 NoSuchMethodException；各 getClient() 内部走
+#    LazyInstanceMap.get() → Objects.requireNonNull，Registrar 缺失即 NPE 崩溃
+#    （release 实证 2026-12-26 模拟器：首页 HomeInbox 组合 → rememberDocScanFlow →
+#    GmsDocumentScanning.getClient() 抛 NPE，debug 不混淆正常）。
+#    AAR 自带 consumer rules 仅覆盖 proto 字段/native 方法局部面，Registrar 反射面
+#    与 LazyInstanceMap 内部链未覆盖，须 app 侧显式 keep。
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_barcode.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_barcode_bundled.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_document_scanner.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_internal_vkp.** { *; }
+-keep class com.google.android.gms.internal.mlkit_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_recognition_common.** { *; }
+-keep class com.google.android.gms.internal.mlkit_vision_text_recognition_bundled.** { *; }
+# 文档扫描 GMS API 公共面（getClient/getStartScanIntent 等对外接口类保名）
+-keep class com.google.mlkit.vision.documentscanner.** { *; }
+# MlKitInitProvider 自身（manifest 声明的 ContentProvider，系统按名实例化）
+-keep class com.google.mlkit.common.internal.MlKitInitProvider { *; }
