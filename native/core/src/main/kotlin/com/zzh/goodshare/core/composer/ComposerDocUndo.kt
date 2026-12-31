@@ -35,8 +35,15 @@ private fun ComposerDoc.applyFrom(from: MutableList<UndoEntry>, to: MutableList<
             focusSegId = s.id
         }
     }
-    // 撤销/重做恒重建 + 媒体对账可能改文件
-    mergePending(EditOutcome(focusSegId = focusSegId, focusCaret = focusCaret, needsRebuild = true))
+    // 撤销/重做恒重建 + 媒体对账可能改文件；重建后全段文本真相须回写镜像（新段 id）
+    mergePending(
+        EditOutcome(
+            focusSegId = focusSegId,
+            focusCaret = focusCaret,
+            needsRebuild = true,
+            writeBackSegIds = segs.filterIsInstance<NoteTextSeg>().map { it.id }.toSet(),
+        ),
+    )
 }
 
 /** 变更点记账：textEdit=文字连击（可合并），否则结构步（恒独立入栈）。 */

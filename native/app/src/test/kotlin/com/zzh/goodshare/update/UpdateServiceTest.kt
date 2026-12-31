@@ -27,6 +27,7 @@ class UpdateServiceTest {
         apkUrl: String = "http://127.0.0.1/apk.apk",
         sha256: String? = null,
         applicationId: String? = "com.zzh.goodshare",
+        minVersionCode: Int? = null,
         changelog: String? = null,
         config: String? = null,
     ): String = buildString {
@@ -37,6 +38,7 @@ class UpdateServiceTest {
         if (sha256 != null) append(",\"sha256\":\"$sha256\"")
         if (changelog != null) append(",\"changelog\":\"$changelog\"")
         if (applicationId != null) append(",\"applicationId\":\"$applicationId\"")
+        if (minVersionCode != null) append(",\"minVersionCode\":$minVersionCode")
         if (config != null) append(",\"config\":$config")
         append('}')
     }
@@ -59,13 +61,19 @@ class UpdateServiceTest {
     fun 清单解析_版本比较_配置热更字段() {
         val m = UpdateManifest.parse(
             manifest(
+                minVersionCode = 9000,
                 config = """{"announcement":"公告","announcementId":"a1","mcpInstructions":"远程指令","flags":{"x":true},"slogans":{"k":" 口号 "}}""",
             ),
         )
         assertEquals(9999, m.versionCode)
         assertEquals("9.9.9", m.versionName)
+        assertEquals(9000, m.minVersionCode)
         assertTrue(m.isNewerThan(8071))
         assertFalse(m.isNewerThan(9999))
+        // 强制最低版本：低于 minVersionCode 必须升级；达标/Old清单缺省不强制
+        assertTrue(m.isMandatoryFor(8071))
+        assertFalse(m.isMandatoryFor(9000))
+        assertFalse(m.isMandatoryFor(9999))
         assertEquals("公告", m.config.announcement)
         assertEquals("a1", m.config.announcementId)
         assertEquals("远程指令", m.config.mcpInstructions)
@@ -78,6 +86,8 @@ class UpdateServiceTest {
         val m = UpdateManifest.parse(manifest(applicationId = null, sha256 = null, changelog = null))
         assertEquals(null, m.applicationId)
         assertEquals(null, m.sha256)
+        assertEquals(null, m.minVersionCode)
+        assertFalse(m.isMandatoryFor(1))
         assertTrue(m.matchesApplication("com.zzh.goodshare"))
     }
 
@@ -90,6 +100,8 @@ class UpdateServiceTest {
             """{"versionCode":3.5,"versionName":"1","apkUrl":"u"}""",
             """{"versionCode":1,"apkUrl":"u"}""",
             """{"versionCode":1,"versionName":"1"}""",
+            """{"versionCode":1,"versionName":"1","apkUrl":"u","minVersionCode":"x"}""",
+            """{"versionCode":1,"versionName":"1","apkUrl":"u","minVersionCode":2.5}""",
         ).forEach { raw ->
             try {
                 UpdateManifest.parse(raw)

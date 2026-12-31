@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-10-08
+updated: 2026-12-31
 ---
 
 # 编辑器格式引导层（侧轨语义角标 + 贴键浮层打样面板）
@@ -82,6 +82,6 @@ flowchart LR
 
 ## 8. 来源
 
-- context/epics/workspace/devlog.md（2026-10-08 问题#1 Step 0/1/3 + 转盘注释保留）
+- context/archive/workspace/devlog.md（2026-10-08 问题#1 Step 0/1/3 + 转盘注释保留）
 - docs/design/note-editor-source-of-truth.md（文本真相模型，结构改写口径）
 - docs/design/quick-note-format-dial.md（**已墓碑化**：被本文取代）

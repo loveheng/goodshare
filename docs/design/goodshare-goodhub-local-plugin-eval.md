@@ -79,7 +79,8 @@ goodhub 宿主侧（Dart `BinderTransport`/`LocalPluginDiscovery` + 原生 `Bind
 | # | 项 | 结论 | 落地点 |
 |---|---|---|---|
 | B1 | `resultFuture.get()` 加 ≤5s 超时 | **已修（联调前）** | `McpBinderService.call` → `resultFuture.get(5, TimeUnit.SECONDS)`；`TimeoutException` → `-32000 MCP Binder call timeout`，避免 Dart 不回时 Binder 线程永久阻塞。根本解（长工具 `_async`+`onEvent` 终帧使 call 秒回）在 #4/#5 |
-| B2 | Service 加 signature 权限 + `<permission>` 声明 | **已修（随本轮一并落地）** | Manifest 加 `<permission com.zzh.goodhub.permission.MCP_SERVER protectionLevel="signature"/>` + Service `android:permission`。**强耦合：goodhub 必须同步加 `<uses-permission>` 且两包同签名，否则 bind 报 SecurityException** |
+| B2 | Service 加 signature 权限 + `<permission>` 声明 | **已修（随本轮一并落地）**⚠ 口径已被 2026-12-28 权限治理推翻，见下行 | Manifest 加 `<permission com.zzh.goodhub.permission.MCP_SERVER protectionLevel="signature"/>` + Service `android:permission`。**强耦合：goodhub 必须同步加 `<uses-permission>` 且两包同签名，否则 bind 报 SecurityException** |
+| B2-fix | 权限定义权归属收敛 | **已落地（本仓侧）** | 旧口径「插件自声明 `<permission>` 定义」对多插件生态结构性不成立（同名 signature 权限多定义主必撞 `INSTALL_FAILED_DUPLICATE_PERMISSION`，2026-12-28 两次实证）。新口径：**定义权唯一归 goodhub 宿主单源**，插件仓（本 app 等）一律纯 `<uses-permission>` 引用、服务护门 `android:permission=` 语义不变。SSOT=docs/design/mcp-permission-ownership.md；四仓移交件与部署顺序硬约束 therein |
 | B3 | error/timeout 回显请求 id | **已修** | 新增 `extractId(jsonRpcRequest)` 先取 id，全部 `errorJson` 回显；`errorJson` 改 `org.json.JSONObject` 构造（string id 自动加引号、message 自动转义） |
 | R2 | `ready` 等待收紧 ≤5s | **已修** | `ready.completeFutureOrDefault(false, 5, SECONDS)`，对齐 goodhub 冷启 5s 超时 |
 

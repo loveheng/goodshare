@@ -47,9 +47,15 @@ object ConfirmDialogs {
         danger: Boolean = false,
     ): Boolean = suspendCancellableCoroutine { cont ->
         current.value?.onResult?.invoke(false) // 前请求按取消收场，防悬挂
-        current.value = ConfirmRequest(title, content, confirmText, cancelText, danger) { r ->
-            current.value = null
-            cont.resume(r)
+        lateinit var req: ConfirmRequest
+        req = ConfirmRequest(title, content, confirmText, cancelText, danger) { r ->
+            if (current.value === req) current.value = null
+            if (cont.isActive) cont.resume(r)
+        }
+        current.value = req
+        // 调用方协程被取消（页面离组/重建）时回收孤儿请求，防确认弹窗停留且回调失效。
+        cont.invokeOnCancellation {
+            if (current.value === req) current.value = null
         }
     }
 }

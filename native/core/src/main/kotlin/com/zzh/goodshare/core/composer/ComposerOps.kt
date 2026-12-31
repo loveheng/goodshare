@@ -14,6 +14,10 @@ data class EditOutcome(
     val noScroll: Boolean = false,
     /** 已被引擎从序列移除、待宿主帧尾释放 UI 态的段（合并/媒体移除产生的孤立文本段）。 */
     val removedSegs: List<NoteSeg> = emptyList(),
+    /** UI 镜像回写标记（收敛口径）：段文本/选区/spans 已被引擎主动改写（结构变更、
+     *  程序化移光标、拆/合段、撤销重建等），宿主镜像层必须用引擎真相整值回写并清 IME
+     *  组合态。行内打字（INLINE 路径）不置位——镜像保留 IME 自身缓冲（含 composition）。 */
+    val writeBackSegIds: Set<String> = emptySet(),
 ) {
     fun merge(o: EditOutcome): EditOutcome = EditOutcome(
         focusSegId = o.focusSegId ?: focusSegId,
@@ -24,6 +28,7 @@ data class EditOutcome(
         clearActiveMarks = clearActiveMarks || o.clearActiveMarks,
         noScroll = noScroll || o.noScroll,
         removedSegs = removedSegs + o.removedSegs,
+        writeBackSegIds = writeBackSegIds + o.writeBackSegIds,
     )
 }
 

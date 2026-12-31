@@ -14,7 +14,7 @@ fun ComposerDoc.shiftEnter(seg: NoteTextSeg, v: TextValue) {
     syncSegFromCtrl(seg, v.text.replaceRange(p, p, "\n"), p + 1, p + 1)
     recordOp(StructureOp(seg.id, "shiftEnter"))
     trackUndo(textEdit = true)
-    mergePending(EditOutcome(textEdited = true))
+    mergePending(EditOutcome(textEdited = true, writeBackSegIds = setOf(seg.id)))
 }
 
 /** 软换行（高困惑 #1/#3 统一入口）：块内插入换行不拆段。列表项内插 `\n  `（2 空格缩进
@@ -27,7 +27,7 @@ fun ComposerDoc.softNewline(seg: NoteTextSeg, v: TextValue) {
     syncSegFromCtrl(seg, v.text.replaceRange(p, p, ins), p + ins.length, p + ins.length)
     recordOp(StructureOp(seg.id, "softNewline"))
     trackUndo(textEdit = true)
-    mergePending(EditOutcome(textEdited = true))
+    mergePending(EditOutcome(textEdited = true, writeBackSegIds = setOf(seg.id)))
 }
 
 /** 回车落在列表行：不拆段，就地起新项 / �项退出列表。返回键盘结果给宿主。
@@ -47,6 +47,7 @@ fun ComposerDoc.enterOnListLine(seg: NoteTextSeg, v: TextValue): KeyGateResult {
             focusSegId = seg.id,
             focusCaret = r.caret,
             clearActiveMarks = true,
+            writeBackSegIds = setOf(seg.id),
         ),
     )
     return KeyGateResult.HANDLED
@@ -80,6 +81,7 @@ fun ComposerDoc.backspaceOutdentAt(seg: NoteTextSeg, caret: Int): Boolean {
                     focusSegId = seg.id,
                     focusCaret = ls,
                     clearActiveMarks = true,
+                    writeBackSegIds = setOf(seg.id),
                 ),
             )
             return true
@@ -97,7 +99,7 @@ fun ComposerDoc.backspaceOutdentAt(seg: NoteTextSeg, caret: Int): Boolean {
         seg.spans.selBase = ls
         seg.spans.selExtent = ls
         recordOp(StructureOp(seg.id, "backspaceOutdent"))
-        mergePending(EditOutcome(clearActiveMarks = true))
+        mergePending(EditOutcome(clearActiveMarks = true, writeBackSegIds = setOf(seg.id)))
         return true
     }
     // 凹槽保持 → 本行剥离为独立正文段（A=上方行 / B=本行 / C=下方行，分隔 \n 归 A/B，
@@ -139,6 +141,7 @@ fun ComposerDoc.backspaceOutdentAt(seg: NoteTextSeg, caret: Int): Boolean {
             needsRebuild = true,
             clearActiveMarks = true,
             noScroll = true,
+            writeBackSegIds = setOfNotNull(seg.id, bodySeg.id, cSeg?.id),
         ),
     )
     return true
@@ -165,6 +168,7 @@ fun ComposerDoc.mergeIntoPrev(seg: NoteTextSeg, prev: NoteTextSeg) {
             focusCaret = prev.spans.plain.length,
             needsRebuild = true,
             removedSegs = listOf(seg),
+            writeBackSegIds = setOf(prev.id),
         ),
     )
 }

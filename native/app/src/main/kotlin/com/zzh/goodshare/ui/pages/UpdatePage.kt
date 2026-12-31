@@ -1,5 +1,6 @@
 package com.zzh.goodshare.ui.pages
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -100,13 +101,14 @@ internal fun UpdatePage(onExit: () -> Unit) {
                 val m = service.check()
                 RemoteConfigStore.save(m.config, docsDir)
                 val newer = m.isNewerThan(versionCode.toInt())
+                val mandatory = m.isMandatoryFor(versionCode.toInt())
                 manifest = m
                 m.config.announcement?.let { announcement = it }
                 phase = UpdatePhase.IDLE
-                message = if (newer) {
-                    "发现新版本 v${m.versionName}（${m.changelog ?: "无更新说明"}）"
-                } else {
-                    "已是最新版本（远程 v${m.versionName}）"
+                message = when {
+                    mandatory -> "当前版本低于最低要求 build ${m.minVersionCode}，必须升级"
+                    newer -> "发现新版本 v${m.versionName}（${m.changelog ?: "无更新说明"}）"
+                    else -> "已是最新版本（远程 v${m.versionName}）"
                 }
             } catch (e: UpdateException) {
                 phase = UpdatePhase.IDLE
@@ -154,21 +156,88 @@ internal fun UpdatePage(onExit: () -> Unit) {
         }
     }
 
+    val mandatoryManifest = manifest?.takeIf { it.isMandatoryFor(versionCode.toInt()) }
     Scaffold(
         topBar = {
             TopAppBar(
-                // 出口=显式 ×（去箭头拍板的完整形态；系统返回亦可）
-                title = { Text("更新") },
+                // 出口=显式 ×（去箭头拍板的完整形态；系统返回亦可）；强制升级态不提供关闭入口
+                title = { Text(if (mandatoryManifest != null) "必须升级" else "更新") },
                 navigationIcon = {
-                    IconButton(onClick = onExit) {
-                        Icon(Icons.Filled.Close, contentDescription = "关闭")
+                    if (mandatoryManifest == null) {
+                        IconButton(onClick = onExit) {
+                            Icon(Icons.Filled.Close, contentDescription = "关闭")
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize().padding(16.dp)) {
+        if (mandatoryManifest != null) {
+            Box(
+                Modifier.padding(padding).fillMaxSize().padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        Icons.Filled.SystemUpdateAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text("必须升级", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "当前版本 v$version（build $versionCode）低于最低要求 build ${mandatoryManifest.minVersionCode}，请升级后继续使用。",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    mandatoryManifest.changelog?.takeIf { it.isNotBlank() }?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text("更新说明：$it", style = MaterialTheme.typography.bodySmall)
+                    }
+                    message?.let {
+                        Spacer(Modifier.height(8.dp))
+                        Text(it, style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (phase == UpdatePhase.DOWNLOADING) {
+                        LinearProgressIndicator(
+                            progress = {
+                                val t = total
+                                if (t != null && t > 0) (received.toFloat() / t) else 0f
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    if (mandatoryManifest.isNewerThan(versionCode.toInt())) {
+                        Button(
+                            enabled = phase == UpdatePhase.IDLE || phase == UpdatePhase.CHECKING,
+                            onClick = ::download,
+                        ) {
+                            Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (phase == UpdatePhase.DOWNLOADING) "下载中…" else "下载安装包")
+                        }
+                    } else {
+                        Text(
+                            "清单版本号未高于当前版本，请联系发布方",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (phase == UpdatePhase.READY_TO_INSTALL) {
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = ::install) {
+                            Icon(Icons.Filled.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("安装")
+                        }
+                    }
+                }
+            }
+        } else {
+            LazyColumn(Modifier.padding(padding).fillMaxSize().padding(16.dp)) {
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
@@ -288,4 +357,5 @@ internal fun UpdatePage(onExit: () -> Unit) {
             }
         }
     }
+}
 }

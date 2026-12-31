@@ -24,6 +24,7 @@ ui-e2e — 通用真机 UI 自动化用例框架（debug-bridge 驱动）
 
 用法:
   toolbox run ui-e2e --device <SERIAL> [--case all|<name>] [选项]
+  toolbox run ui-e2e --device <SERIAL> --seed-only  # 只做种子自举（自动开 MCP + 补种）
   toolbox run ui-e2e --device <SERIAL> --precheck   # 只跑链路预检，不跑用例
   toolbox run ui-e2e --self-test                    # 断言金丝雀（不连设备）
   toolbox run ui-e2e --json                         # 环境预检结论，不跑用例
@@ -33,13 +34,15 @@ ui-e2e — 通用真机 UI 自动化用例框架（debug-bridge 驱动）
   --package <包名>    目标 App（默认 com.zzh.goodshare）
   --report <path>    报告路径（默认 build/e2e/ui-e2e-report.json）
   --shot-dir <path>  截图留存目录（默认 build/e2e/ui-e2e-shots）
+  --no-seed          跳过自动种子自举（默认开跑前自动开 MCP 并执行 seed-ui-items）
+  --seed-only        只执行种子自举后退出
 
 用例形态（JSON）:
   { "name": "...", "steps": [ {"op":"navigate","args":{"page":"home"}},
     {"op":"routeEquals","args":{"route":"home"}},
     {"op":"uiContains","args":{"anchor":{"text":"设置"}}}, ... ] }
-  步骤 op: navigate/tap_text/tap_bounds/action/back/wait_log/sleep_ms/screenshot
-  断言 op: routeEquals/uiContains/uiNotContains/foregroundIs/pixelCompare
+  步骤 op: navigate/tap_text/tap_bounds/action/back/wait_log/sleep_ms/screenshot/type_text/imeVisible/layoutAudit
+  断言 op: routeEquals/uiContains/uiNotContains/foregroundIs/pixelCompare（像素基线按 manifest.device 适配，跨设备自动 skip 留证据）
 
 前置: 真机装 debug 包并启动（toolbox run build-apk --install）。
 输出: 逐用例 PASS/FAIL + 报告 JSON（失败步骤附 fail 原因与证据）；不含任何令牌。

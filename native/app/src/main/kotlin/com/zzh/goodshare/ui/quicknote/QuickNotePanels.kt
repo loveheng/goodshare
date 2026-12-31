@@ -152,7 +152,13 @@ internal fun ExpandedPanelWithState(onCollapse: () -> Unit, editorState: NoteCom
             )
             // 内容感知 CTA（用户拍板）：空=实色禁用（无 M3 半透明罩——onSurface@12% 罩
             // 叠面板即「脏」的来源）；有内容=点亮（橘红仅动作与选中正向应用）
-            val ready = (editorState.hasContent() || QuickNoteCache.tags.isNotEmpty()) && revision >= 0
+            // ⚠ 订阅红线（2026-12-28 真机复现修复）：revision 必须无条件读取。旧写法
+            // `… && revision >= 0` 把订阅藏在 && 短路尾——空内容时左侧 false 短路，
+            // revision 不被读取 → 快照观察器不订阅本作用域 → onChanged 的 revision++
+            // 无失效对象，打字时 CTA 恒灰且点击无效（唯收起/展开全新组合才重评点亮）。
+            // Flutter 原版 ValueListenableBuilder(_ctaRevision) 显式订阅无此坑。
+            val revisionTick = revision // 无条件读=本作用域订阅锚（禁移回短路表达式内）
+            val ready = (editorState.hasContent() || QuickNoteCache.tags.isNotEmpty()) && revisionTick >= 0
             GoodshareFilledButton(
                 onClick = {
                     val segments = editorState.toNoteSegments()

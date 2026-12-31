@@ -50,10 +50,16 @@ data class UpdateManifest(
     val changelog: String? = null,
     /** 清单声明归属的应用（Android applicationId）；旧格式清单无此字段（null）。 */
     val applicationId: String? = null,
+    /** 强制最低版本（可选）：当前 build 低于该值时更新页全屏提示必须升级。 */
+    val minVersionCode: Int? = null,
     val config: RemoteConfig = RemoteConfig.EMPTY,
 ) {
 
     fun isNewerThan(currentVersionCode: Int): Boolean = versionCode > currentVersionCode
+
+    /** 当前 build 低于清单声明的强制最低版本 → 必须升级（拦截正常页面，仅保留下载/安装）。 */
+    fun isMandatoryFor(currentVersionCode: Int): Boolean =
+        minVersionCode?.let { currentVersionCode < it } ?: false
 
     /** 身份一致性（防串包/串配置）：任一侧缺失（旧清单 / 调用方未知身份）放行——向后兼容；
      *  双方都非空且不一致 → false，调用方必须拒用该清单（含其 config 段）。 */
@@ -90,6 +96,20 @@ data class UpdateManifest(
                 ?: throw UpdateException("清单格式错误：versionName / apkUrl 缺失或类型错误")
             val config = obj.get("config")?.takeIf { it.isJsonObject }?.asJsonObject
                 ?.let { RemoteConfig.fromJson(it) } ?: RemoteConfig.EMPTY
+            // minVersionCode 可选；出现则须为整数（缺省/显式 null=不强制）
+            val minVersionRaw = obj.get("minVersionCode")
+            val minVersionCode: Int? = if (minVersionRaw == null || minVersionRaw.isJsonNull) {
+                null
+            } else {
+                val v = minVersionRaw.takeIf { it.isJsonPrimitive }?.let {
+                    try {
+                        if (!it.asString.matches(Regex("-?\\d+"))) null else it.asInt
+                    } catch (e: Exception) {
+                        null
+                    }
+                } ?: throw UpdateException("清单格式错误：minVersionCode 必须是整数")
+                v
+            }
             return UpdateManifest(
                 versionCode = versionCode,
                 versionName = versionName,
@@ -97,6 +117,7 @@ data class UpdateManifest(
                 sha256 = obj.get("sha256")?.takeIf { it.isJsonPrimitive }?.asString,
                 changelog = obj.get("changelog")?.takeIf { it.isJsonPrimitive }?.asString,
                 applicationId = obj.get("applicationId")?.takeIf { it.isJsonPrimitive }?.asString,
+                minVersionCode = minVersionCode,
                 config = config,
             )
         }

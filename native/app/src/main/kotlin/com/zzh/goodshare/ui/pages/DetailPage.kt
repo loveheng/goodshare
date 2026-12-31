@@ -734,6 +734,7 @@ private fun DetailContent(
         DetailOverflowSheet(
             item = item,
             commands = commands,
+            scope = scope,
             onClose = { showOverflow = false },
             onDeleteDone = onExit,
             onNavigate = onNavigate,

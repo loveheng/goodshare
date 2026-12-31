@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +45,7 @@ import com.zzh.goodshare.ui.components.ToastManager
 import android.util.Log
 import com.zzh.goodshare.ui.theme.Insets
 import com.zzh.goodshare.wiring.PrefsPort
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** ⋯ mymind 升起面板（ItemActions.overflowSheet 词汇表收口；SSOT：behavior/e4-detail.md §5）。
@@ -57,13 +57,15 @@ import kotlinx.coroutines.launch
 internal fun DetailOverflowSheet(
     item: InboxItem,
     commands: DetailCommands,
+    /** 宿主页面作用域：面板点击先 dismiss 再执行动作，sheet 自身 rememberCoroutineScope 会被
+     *  立即取消（删除确认/保险箱/可见性等挂起动作永不落库）——必须由仍存活的宿主页持有。 */
+    scope: CoroutineScope,
     onClose: () -> Unit,
     onDeleteDone: () -> Unit,
     onNavigate: (String) -> Unit,
     shareInspiration: Boolean = false,
     onShareInspiration: (Boolean) -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var showWorkspaceDialog by remember { mutableStateOf(false) }
     val machineMode = remember { PrefsPort.getBoolean("machine_mode_enabled") ?: false } // 默认关——普通人无入口

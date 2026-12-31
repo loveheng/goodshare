@@ -1,12 +1,18 @@
 package com.zzh.goodshare.debugbridge
 
 import android.app.Activity
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.PixelCopy
 import android.view.WindowInsets
+import android.view.WindowManager
 import androidx.navigation.NavController
 import com.appdebugbridge.DebugBridge
 import com.appdebugbridge.DebugRouteRegistry
@@ -20,7 +26,14 @@ import com.appdebugbridge.orchestration.RunLifecycleListener
 import com.appdebugbridge.orchestration.RunRecord
 import com.appdebugbridge.orchestration.RunStatus
 import com.zzh.goodshare.Routes
+import com.zzh.goodshare.core.action.CollectCommand
+import com.zzh.goodshare.core.action.CommandActor
+import com.zzh.goodshare.core.model.InboxItem
+import com.zzh.goodshare.mcp.AppGraph
+import com.zzh.goodshare.wiring.MediaPaths
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -140,18 +153,26 @@ object DebugBridgeWiring {
             // findActivity 反查真机常失败 → navigator_unavailable；宿主补 NavController 弹栈。
             // 有 callback 时 SDK 已消费（via=dispatcher），不重复弹栈。
             actionHandler = { name, args ->
-                val result = actions.execute(name, args)
-                if (name == "back" && result["error"] == "navigator_unavailable") {
-                    val latch = CountDownLatch(1)
-                    var popped = false
-                    Handler(Looper.getMainLooper()).post {
-                        try { popped = navRef?.popBackStack() ?: false } finally { latch.countDown() }
-                    }
-                    latch.await(3, TimeUnit.SECONDS)
-                    stateRevision.incrementAndGet()
-                    Log.i(TAG, "backFallback popped=$popped")
-                    mapOf("ok" to true, "action" to "back", "popped" to popped, "via" to "host_fallback")
-                } else result
+                if (name == "e2e_seed_image") {
+                    e2eSeedImage()
+                } else if (name == "clipboard_inspect") {
+                    clipboardInspect()
+                } else if (name == "window_secure_inspect") {
+                    windowSecureInspect()
+                } else {
+                    val result = actions.execute(name, args)
+                    if (name == "back" && result["error"] == "navigator_unavailable") {
+                        val latch = CountDownLatch(1)
+                        var popped = false
+                        Handler(Looper.getMainLooper()).post {
+                            try { popped = navRef?.popBackStack() ?: false } finally { latch.countDown() }
+                        }
+                        latch.await(3, TimeUnit.SECONDS)
+                        stateRevision.incrementAndGet()
+                        Log.i(TAG, "backFallback popped=$popped")
+                        mapOf("ok" to true, "action" to "back", "popped" to popped, "via" to "host_fallback")
+                    } else result
+                }
             },
             currentNodeProvider = { navRef?.currentBackStackEntry?.destination?.route },
             stateRevisionProvider = { stateRevision.get() },
@@ -172,6 +193,88 @@ object DebugBridgeWiring {
             started = bridge
         } catch (e: Exception) {
             Log.w("debug-bridge", "[DEGRADE] native debug bridge start failed: $e")
+        }
+    }
+
+    /** E2E 专用图片种子（debug 变体动作 `e2e_seed_image`；release 变体无此源集）：
+     *  幂等生成 4x4 JPEG 落 documents/shares，再走生产 CollectCommand 建图片条目；
+     *  绕开跨进程 file:// 权限与人类条目 AI 不可见/不可编辑门禁（后者会挡住 MCP 改题）。 */
+    /** E2E 专用剪贴板探针（debug 变体动作 `clipboard_inspect`）：读当前主剪贴板
+     *  description/mimeTypes/extras 标记，不返回正文（避免敏感文本落日志）；供 T4.15c 验证
+     *  EXTRA_IS_SENSITIVE 与 API 33+ 打标链路。 */
+    private fun clipboardInspect(): Map<String, Any?> = try {
+        val ctx = activityRef
+            ?: return mapOf("ok" to false, "action" to "clipboard_inspect", "error" to "no_activity")
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val clip = cm?.primaryClip
+        val desc = clip?.description
+        val extras = desc?.extras
+        val mimes = if (desc != null) (0 until desc.mimeTypeCount).map { desc.getMimeType(it) } else emptyList()
+        mapOf(
+            "ok" to true,
+            "action" to "clipboard_inspect",
+            "hasClip" to (clip != null),
+            "sensitive" to (extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE, false) ?: false),
+            "extraKeys" to (extras?.keySet()?.toList() ?: emptyList<String>()),
+            "mimeTypes" to mimes,
+            "textLength" to (clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.length ?: 0),
+        )
+    } catch (t: Throwable) {
+        mapOf("ok" to false, "action" to "clipboard_inspect", "error" to (t.message ?: "inspect_failed"))
+    }
+
+    /** E2E 专用窗口安全探针（debug 变体动作 `window_secure_inspect`）：核对 FLAG_SECURE
+     *  实际落到 Activity window 与 VaultSecureGate 态一致（T4.15b 验证辅助）。 */
+    private fun windowSecureInspect(): Map<String, Any?> = try {
+        val act = activityRef
+        val flags = act?.window?.attributes?.flags ?: 0
+        mapOf(
+            "ok" to true,
+            "action" to "window_secure_inspect",
+            "flagsHex" to Integer.toHexString(flags),
+            "flagSecure" to ((flags and WindowManager.LayoutParams.FLAG_SECURE) != 0),
+            "securedFlow" to com.zzh.goodshare.wiring.VaultSecureGate.secured.value,
+            "isSecured" to com.zzh.goodshare.wiring.VaultSecureGate.isSecured,
+        )
+    } catch (t: Throwable) {
+        mapOf("ok" to false, "action" to "window_secure_inspect", "error" to (t.message ?: "inspect_failed"))
+    }
+
+    private fun e2eSeedImage(): Map<String, Any?> {
+        val title = "媒体面测试图片"
+        return try {
+            val existing = AppGraph.repo.list(query = title, limit = 20)
+                .firstOrNull { it.humanTitle == title && !it.rawFilePath.isNullOrEmpty() }
+            if (existing != null) {
+                return mapOf(
+                    "ok" to true, "action" to "e2e_seed_image", "created" to false,
+                    "title" to title, "id" to existing.id,
+                )
+            }
+            val file = File(MediaPaths.appShareDir(), "e2e_seed_image.jpg")
+            if (!file.exists() || file.length() == 0L) {
+                val bmp = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+                Canvas(bmp).drawColor(Color.rgb(120, 140, 160))
+                FileOutputStream(file).use { out -> bmp.compress(Bitmap.CompressFormat.JPEG, 90, out) }
+                bmp.recycle()
+            }
+            val res = AppGraph.handler.execute(
+                CollectCommand(
+                    itemType = InboxItem.TYPE_IMAGE,
+                    sourceApp = "e2e seed",
+                    author = InboxItem.AUTHOR_HUMAN,
+                    humanTitle = title,
+                    rawFilePath = file.absolutePath,
+                    aspectRatio = 1.0,
+                ),
+                actor = CommandActor.ui,
+            )
+            mapOf(
+                "ok" to true, "action" to "e2e_seed_image", "created" to true,
+                "title" to title, "id" to (res.targetId ?: res.item?.id),
+            )
+        } catch (t: Throwable) {
+            mapOf("ok" to false, "action" to "e2e_seed_image", "error" to (t.message ?: "seed_failed"))
         }
     }
 }

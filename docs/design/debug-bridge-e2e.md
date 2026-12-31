@@ -1,11 +1,11 @@
 ---
 status: draft
-updated: 2026-11-23
+updated: 2026-12-31
 ---
 
 # app-debug-bridge 自动化测试框架接入
 
-> SSOT：本文件 = 设计与范围唯一事实源。底座事实见 `context/epics/debug-bridge-e2e/memory.md`。
+> SSOT：本文件 = 设计与范围唯一事实源。底座事实见 `context/archive/debug-bridge-e2e/memory.md`。
 
 ## 1. 背景与目标
 
@@ -91,3 +91,18 @@ native 版已接入 app-debug-bridge 0.5.2（T4.3b3：debugImplementation + `Deb
 - **`paramBuilders`**：`machine/{itemId}` 从哨兵 id 迁到带参 builder，`navigate` 的 `itemId` 去掉 `page` 后原样透传；无参页面继续留在 `builders`，同名带参优先。
 - **布尔硬过滤锚点**：`checked` / `editable` 进入 `ActionContract.LOCATORS`，`tap_node` / `set_text` / `wait_ui` / `ui_contains` 可用 `{"checked":false}` / `{"editable":true}`；Compose collector 0.5.0 把 `ToggleableState` 投影为 `checked`/`toggleState`。`settings-machine-switch` 用 checked 直接断言翻转，`search-input` 用 editable 定位输入框。
 - **编排落定**：`navigate` 经 `/debug/plan` / `/debug/runs` 缺省注入 `expect.expectedNode = page`（直调 `/debug/action` 无此校验）；宿主 `currentNodeProvider` 已注入，落定走强判据。
+
+## 8. SDK 0.5.7 + compose 0.5.1 适配（2026-12-31）
+
+- **依赖**：主桥 `com.appdebugbridge:app-debug-bridge:0.5.7` + `app-debug-bridge-compose:0.5.1`（`contractVersion` 仍 `"1"`；升级前先 `publishToMavenLocal`）。
+- **跨窗口语义采集**：`ComposeSemanticsCollector` 除主窗口外采集 Dialog/Popup 独立窗口语义树，节点 bounds 叠加窗口根视图屏幕偏移后仍为屏幕物理像素——`tap_node` / `/debug/ui-tree` / `tap_text` 均可见弹窗节点；弹窗类用例的 `tap_bounds` 物理坐标绕行可按需改回语义锚点（待真机复验）。
+- **祖先可点击穿透**：`tap_node` / `long_press` 命中无自身动作句柄的标签/文本子节点时回退最近可点击祖先（回执 `ancestorFallback:true`）；`set_text` 不穿透。覆盖「label 与 clickable 分居内外层节点」的语义点击不可达。
+- **多段输入定位**：新增 `focused` 投影+布尔锚点、`stableId` 精确锚点；同分焦点优先、候选不再截断 8 个（`matchIndex`/`matchCount` 覆盖全部候选）——多段编辑器 `set_text {"editable":true}` 默认落焦点段，或 `{"stableId":"compose:/..."}` / `index` 精确定位具体段。
+
+## 9. 种子自举 + 弹窗语义化回迁（2026-12-31，A 批）
+
+- **种子自举**：`ui-e2e.mjs` 开跑前默认执行 `ensureSeed()`（`--no-seed` 跳过 / `--seed-only` 单跑）：`ensureAppReady` 冷启就绪 → `ensureMcpService` 导航 MCP 页并按 `testTag=mcp_service_switch` 开启（UI 状态树驱动的 `checked` 断言）→ 调 `seed-ui-items.mjs`。种子脚本自动经 `adb run-as` 读取 `flutter.mcp_token`（不落盘不回显），文本种子走 MCP `add_item`，图片种子改走 debug 变体动作 `e2e_seed_image`（`DebugBridgeWiring` 内幂等生成 4×4 JPEG + 生产 `CollectCommand`，绕开跨进程 `file://` 权限与人类条目 AI 不可见/不可编辑门禁）。
+- **弹窗用例语义化**：`add-sheet-smoke` / `detail-tag-smoke` / `media-fullscreen-smoke` / `vault-write-smoke` / `recycle-bin-smoke` / `block-capability-smoke` / `annotation-editor-smoke` 去除 `tap_bounds`/`systemContains`/`systemUi` 弹窗绕行，改 `uiContains`/`uiNotContains`（含多窗口根 `stableId=compose:/1|2`）与 `tap_node` 语义锚点；全屏查看器无语义节点，关闭保留物理点按。
+- **真机验证发现并修复缺陷**：`DetailOverflowSheet` 的 `rememberCoroutineScope` 随溢出面板 `onDismiss` 离组被取消，导致删除确认、移入保险箱、AI 可见性等挂起动作在弹窗确认后不落库（旧 `[Hypothesis]` 详情删除确认钮不生效根因）；改为宿主 `DetailPage` 作用域传入，并补 `ConfirmDialogs` 取消时回收孤儿请求；`recycle-bin-smoke` / `vault-write-smoke` 语义化后真机通过。
+- **Runner 修正**：`systemTap` 去掉 legacy 桥分支统一 adb 点按；`pixelCompare` 按 `native/baseline/manifest.jsonl` 的 `device` 比对当前 `get-serialno`，非采集设备（模拟器）自动 skip 并在 steps.evidence 留痕，真机仍强制对拍。
+- **验证（emulator-5554）**：清数据模拟重装 → `--seed-only` 三种子自举成功；7 个弹窗/回收站/能力页/标注编辑器用例全部 PASS（`add-sheet-smoke` 仅像素基线按设备 skip）。

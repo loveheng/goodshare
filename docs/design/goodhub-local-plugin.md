@@ -1,6 +1,6 @@
 ---
 status: draft
-updated: 2026-10-15
+updated: 2026-12-31
 ---
 
 # goodshare → goodhub 本地 Binder 插件改造
@@ -11,7 +11,7 @@ updated: 2026-10-15
 ## 目标
 将 goodshare 从 **HTTP MCP server**（`:8765/mcp`，手填端点 + `X-Api-Key`）改造为 goodhub **本地 Binder 插件**：Release 零端口、系统级自动发现、同签名零弹窗、随调随起。
 
-## 改造清单（10 项，落 `context/epics/goodhub-local-plugin/todos.md`）
+## 改造清单（10 项，落地见 `context/archive/goodhub-local-plugin/memory.md`）
 1. **Binder 插件 PoC**：AndroidManifest 声明 exported Service + `com.zzh.goodhub.action.MCP_SERVER` + meta-data(`SERVER_ID`=`goodshare`/`SERVER_TITLE`=`GoodShare`) + Android 11+ `<queries>` action；删 `HttpServer` 端口监听，新 Service 壳把 `call(json)` 转现有 `McpServer._dispatch`（验证 initialize/tools/list/tools/call 走通）。
 2. **前台服务与 AI 队列保活解绑**：MCP 改 Binder 后不再自起前台服务保活（goodhub 随调随起）；AI 队列后台推理保活保留独立前台服务（`ai_queue_service.dart` 复用点解耦）。
 3. **大结果 `mcp-blob://` URI 降级**：`get_item` 图片内联（512KB 帽，tools.dart `_kInlineMaxBytes`）改 `mcp-blob://com.zzh.goodshare/<path>`（严禁 `$ref://`），`resources/read` 文本加阈值帽。

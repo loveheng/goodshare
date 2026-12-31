@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-06
+updated: 2026-12-31
 ---
 
 # docs/ 结构索引
@@ -22,11 +22,13 @@ updated: 2026-11-06
 
 - [overview.md](architecture/overview.md) — 架构总览：分层、关键决策（传输/鉴权/保活/桥接）、测试与已知边界。⚠️ 该文档使用非标准 `> status:` 块引用 frontmatter，待归一为 docs-spec。
 - [human-ai-parity.md](architecture/human-ai-parity.md) — Human-AI 对称性（无头架构）：命令模式统一入参、防呆下沉、写后回状态、原子批量；主体×命令权限矩阵与试金石。
+- [read-side-repo-access.md](architecture/read-side-repo-access.md) — 读侧 Repository 直接访问白名单：UI/控制器对 AppGraph.repo 的只读直调准入口径与全量登记表（含任务队列管理按钮/BackupService 维护面例外、新增登记纪律、统一查询层后续专项）。
 
 ## guide（接入指南）
 
 - [mcp-integration.md](guide/mcp-integration.md) — MCP 接入指南：手机端准备、USB（adb reverse）连接、stdio 客户端配置、工具一览与安全提示。
 - [self-update.md](guide/self-update.md) — 自更新手册：更新源配置、清单/下载/校验/安装流程与 Shorebird 受阻记录。⚠️ 同上，frontmatter 待归一。
+- [release-signing.md](guide/release-signing.md) — release 构建与签名配置：同签名私有生态（goodhub 插件 signature 权限前提）、`.env` 四键、keytool 生成与 apksigner 指纹核对。
 
 ## design（UI 设计规范）
 
@@ -39,7 +41,7 @@ updated: 2026-11-06
 - [ai-writeback-revert.md](design/ai-writeback-revert.md) — AI 写回可逆与用户接管设计稿（active 2026-10-04）：单基线快照三件套（`human_md_baseline` 锚点 + `doc_meta_json.ai_session_state` 短枚举 + `ai_revisions` 有界日志表）、AI_PENDING/RESTORED/CLOSED 状态机、1.5s settle 接管判定（生命周期强制 flush + 显式按钮取消计时器的竞态防护）、只读 Inline Diff 与接管 Toast / 极简历史面板。与 rich-text-gfm.md 互补——那稿管「写入质量」，本稿管「写入后的可控性」。
 - [note-editor-unification.md](design/note-editor-unification.md) — 编辑器统一（active 2026-10-03）：详情编辑切换到速记作曲器形态（NoteComposerEditor 唯一编辑器）、human_md→草稿行转换（noteMdToDraftRows 字面保留裁决）、媒体替换钩子与 EditSession/FormatToolbar 废弃口径。
 - [note-editor-source-of-truth.md](design/note-editor-source-of-truth.md) — 速记行级结构迁移方案（draft，线级结构裁决覆盖 note-editor-unification §2.1）：把「文本 + 坐标双真相、靠手写同步」的根因收敛为「文本即 md 单一真相源」（退役 seed/adjust/split/merge/serialize 同步层、持久化零迁移）、有序重排归属（L2 推导不进 buffer §2.4）、标记显隐策略（前缀邻近判据 + 稳定态结算、buffer 单坐标系 §4.5、含回删跨行不露场景表）、L1 活跃行即时层 / L2 全局渲染层契约（显隐=纯谓词+有界 latch）、B/N 两组风险与 S0–S4 迁移阶段门禁。
-- [editor-issue-audit.md](design/editor-issue-audit.md) — 编辑器问题核实清单（draft，2026-11-26 起的临时 epic 载体）：逐项登记现象→复现→结论（缺陷修复/设计确认/不可复现归档），含沉浸模式工具行常驻、键盘覆盖式、格式入口收进工具条与点外即收的拍板纪要，落地决策沉淀在 context/epics/editor-issue-audit/memory.md。
+- [editor-issue-audit.md](design/editor-issue-audit.md) — 编辑器问题核实清单（draft，2026-11-26 起的临时 epic 载体，2026-12-31 已收尾归档）：逐项登记现象→复现→结论（缺陷修复/设计确认/不可复现归档），含沉浸模式工具行常驻、键盘覆盖式、格式入口收进工具条与点外即收的拍板纪要，落地决策沉淀在 context/archive/editor-issue-audit/memory.md。
 - [editor-stage2-backlog.md](design/editor-stage2-backlog.md) — 阶段二编辑器开发 Backlog（draft，纯规划零代码）：S0–S4 文本真相迁移已交付清单、剩余项（跨块选区 P3 暂缓）与阶段三触发线评估（定位未转型协作文档前阶段二为长期正路）。
 - [editor-benchmark.md](design/editor-benchmark.md) — 编辑器体验对标行为清单（draft，2026-12-08 基准拍板）：Google Keep + iOS 备忘录管轻量域（D1–D5 光标/IME/列表/格式/撤销）、Notion 管块操作域（D6），30 条断言式清单 + 真机采样→裁决→对齐→e2e 固化路径；与 editor-issue-audit / note-editor-source-of-truth / editor-stage2-backlog 的分工见 §3。
 - [quick-note-draft.md](design/quick-note-draft.md) — 速记条草稿持久化方案蓝本（draft 未实现）：QuickNoteBar 接入既有 drafts 表/DraftController 基建（防抖+退后台 flush+结构变更即写），static 内存草稿退役，进程被杀重开原样恢复（含媒体段）。
@@ -97,6 +99,8 @@ updated: 2026-11-06
 - [agent-workflow-skill.md](design/agent-workflow-skill.md) — V4 Agent 工作流与 Skill 体系：模板（用户视角）/Skill（AI 视角）一体、SlotSpan 双向渲染 AST 扩展、HCI 四对策（零阻力入口/先猜后问/生命周期/延迟透明化）、执行引擎归 AI 客户端、save_skill 高权限门控。
 
 - [ai-e2e-pilot.md](design/ai-e2e-pilot.md) — 真机 AI 能力自动化验收（试点）：跨 App AI 任务闭环的分层（设备可测性 / 薄管道 CLI / 声明式用例编排）、端口与令牌发现契约、摘要与分类双态断言、重复采样与失败现场、数据 owner 侧标签回写护栏（goodhub 保持通用）。
+- [mcp-permission-ownership.md](design/mcp-permission-ownership.md) — MCP_SERVER 权限定义权归属治理：定义权归 goodhub 宿主单源、插件仓纯 `<uses-permission>` 引用；五仓改动面/部署顺序硬约束/definer-client 实证结论与验收口径。
+- [perf-tuning.md](design/perf-tuning.md) — 性能调优 epic SSOT（active 2026-12-31）：三项范围拍板（冷启动 Baseline Profile / 列表滚动 / LIKE→FTS）、三层基线度量体系（JVM 按需基准 / 真机 Macrobenchmark / 体积记录）、基线数据表与热点候选池。
 
 ## engineering（工程规范）
 

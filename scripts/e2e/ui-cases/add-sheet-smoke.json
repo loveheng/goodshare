@@ -1,6 +1,6 @@
 {
   "name": "add-sheet-smoke",
-  "desc": "添加菜单 BottomSheet：＋ 开 sheet → 三入口锚点 → back 经 OnBackPressedDispatcher 关闭 sheet（0.5.4 新能力，替代硬编码坐标点遮罩）（label 锚点改指针点击：0.5.4 语义 click 消费未触发，tap_text 走物理坐标）（BottomSheet 为独立 window，改 systemContains/systemNotContains 经 uiautomator 断言）（add_sheet_S1 基线已采集，补 pixelCompare 断言）",
+  "desc": "添加菜单 BottomSheet：＋ 开 sheet → 三入口 uiContains 断言（SDK 0.5.7 跨窗口采集，独立 window 语义树可见）→ pixelCompare → tap_node label Close sheet 语义关闭 → uiNotContains 弹窗根/入口消失 → 回 home（add_sheet_S1 基线）",
   "steps": [
     {
       "op": "restart",
@@ -22,21 +22,27 @@
       }
     },
     {
-      "op": "systemContains",
+      "op": "uiContains",
       "args": {
-        "text": "拍照"
+        "anchor": {
+          "text": "拍照"
+        }
       }
     },
     {
-      "op": "systemContains",
+      "op": "uiContains",
       "args": {
-        "text": "扫描文档"
+        "anchor": {
+          "text": "扫描文档"
+        }
       }
     },
     {
-      "op": "systemContains",
+      "op": "uiContains",
       "args": {
-        "text": "导入资源"
+        "anchor": {
+          "text": "导入资源"
+        }
       }
     },
     {
@@ -52,16 +58,34 @@
       }
     },
     {
-      "op": "systemTap",
+      "op": "action",
       "args": {
-        "x": 600,
-        "y": 500
+        "name": "tap_node",
+        "json": {
+          "label": "Close sheet"
+        }
       }
     },
     {
-      "op": "systemNotContains",
+      "op": "sleep_ms",
       "args": {
-        "text": "拍照"
+        "ms": 400
+      }
+    },
+    {
+      "op": "uiNotContains",
+      "args": {
+        "anchor": {
+          "text": "拍照"
+        }
+      }
+    },
+    {
+      "op": "uiNotContains",
+      "args": {
+        "anchor": {
+          "stableId": "compose:/1"
+        }
       }
     },
     {

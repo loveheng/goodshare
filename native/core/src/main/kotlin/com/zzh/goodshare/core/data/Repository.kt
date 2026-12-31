@@ -592,7 +592,7 @@ class Repository(
         val threshold = System.currentTimeMillis() - timeoutMs
         return conn.prepareStatement(
             "UPDATE ai_task_queue SET status = 'pending' WHERE status = 'processing' " +
-                "AND (updated_at IS NULL OR updated_at < ?)"
+                "AND (updated_at IS NULL OR updated_at <= ?)"
         ).use { st ->
             st.setLong(1, threshold)
             st.executeUpdate()
@@ -619,7 +619,7 @@ class Repository(
     fun pruneAiRevisions(docId: String, inTxn: Boolean = false) {
         conn.prepareStatement(
             "DELETE FROM ai_revisions WHERE doc_id = ? AND id NOT IN " +
-                "(SELECT id FROM ai_revisions WHERE doc_id = ? ORDER BY ts DESC LIMIT 20)"
+                "(SELECT id FROM ai_revisions WHERE doc_id = ? ORDER BY ts DESC, id DESC LIMIT 20)"
         ).use { st ->
             st.setString(1, docId)
             st.setString(2, docId)
@@ -635,7 +635,7 @@ class Repository(
     /** 最新一条 AI 写回快照（RESTORED 态「恢复 AI 改动」的恢复源）。 */
     fun latestAiRevision(docId: String, inTxn: Boolean = false): String? =
         conn.prepareStatement(
-            "SELECT snapshot FROM ai_revisions WHERE doc_id = ? ORDER BY ts DESC LIMIT 1"
+            "SELECT snapshot FROM ai_revisions WHERE doc_id = ? ORDER BY ts DESC, id DESC LIMIT 1"
         ).use { st ->
             st.setString(1, docId)
             st.executeQuery().use { rs ->
@@ -646,7 +646,7 @@ class Repository(
     /** 列出某篇的 AI 写回快照（接管后历史检索面，时间倒序，限 50）。 */
     fun listAiRevisions(docId: String, inTxn: Boolean = false): List<Map<String, Any?>> =
         conn.prepareStatement(
-            "SELECT * FROM ai_revisions WHERE doc_id = ? ORDER BY ts DESC LIMIT 50"
+            "SELECT * FROM ai_revisions WHERE doc_id = ? ORDER BY ts DESC, id DESC LIMIT 50"
         ).use { st ->
             st.setString(1, docId)
             st.executeQuery().use { rs ->
@@ -864,6 +864,20 @@ class Repository(
         }
         try {
             transaction { _ ->
+                // 本地 Vault 保留：备份快照物理排除 Vault，但整库替换不能把本地保险箱一并抹掉
+                // （确认弹窗承诺「保险箱不受影响」——2026-12-31 T5.3d 真机走查发现并收口）：
+                // 事务内先暂存本地 vault 条目及其队列/草稿，导入快照后原样回填。
+                conn.createStatement().use { st ->
+                    st.executeUpdate("DROP TABLE IF EXISTS temp.keep_vault_items")
+                    st.executeUpdate("DROP TABLE IF EXISTS temp.keep_vault_queue")
+                    st.executeUpdate("DROP TABLE IF EXISTS temp.keep_vault_drafts")
+                    st.executeUpdate("CREATE TEMP TABLE keep_vault_items AS SELECT * FROM inbox_items WHERE is_vault = 1")
+                    st.executeUpdate("CREATE TEMP TABLE keep_vault_queue AS SELECT * FROM ai_task_queue WHERE item_id IN (SELECT id FROM temp.keep_vault_items)")
+                    st.executeUpdate(
+                        "CREATE TEMP TABLE keep_vault_drafts AS SELECT * FROM drafts WHERE EXISTS " +
+                            "(SELECT 1 FROM temp.keep_vault_items v WHERE drafts.target_id LIKE 'edit:' || v.id || ':%')"
+                    )
+                }
                 for (t in listOf(
                     "inbox_items",
                     "ai_task_queue",
@@ -877,6 +891,14 @@ class Repository(
                         st.executeUpdate("INSERT INTO $t SELECT * FROM gs_backup.$t")
                     }
                 }
+                conn.createStatement().use { st ->
+                    st.executeUpdate("INSERT INTO inbox_items SELECT * FROM temp.keep_vault_items")
+                    st.executeUpdate("INSERT INTO ai_task_queue SELECT * FROM temp.keep_vault_queue")
+                    st.executeUpdate("INSERT INTO drafts SELECT * FROM temp.keep_vault_drafts")
+                    st.executeUpdate("DROP TABLE temp.keep_vault_items")
+                    st.executeUpdate("DROP TABLE temp.keep_vault_queue")
+                    st.executeUpdate("DROP TABLE temp.keep_vault_drafts")
+                }
                 // 派生向量随本地事实源一起失效（快照里本就没有；旧向量指向恢复前条目）→ 清空待重算
                 conn.createStatement().use { st ->
                     st.executeUpdate("DELETE FROM item_embeddings")
@@ -887,7 +909,8 @@ class Repository(
             conn.createStatement().use { it.execute("DETACH DATABASE gs_backup") }
         }
         blockArtifacts.deleteArtifactFiles(staleArtifactFiles)
-        val kept = conn.prepareStatement("SELECT COUNT(*) c FROM inbox_items").use { st ->
+        // itemCount 只计快照恢复面（不含本地保留的 Vault），与 manifest.item_count 口径一致
+        val kept = conn.prepareStatement("SELECT COUNT(*) c FROM inbox_items WHERE is_vault = 0").use { st ->
             st.executeQuery().use { rs -> rs.next(); rs.getLong(1) }
         }
         // 广播已由 transaction{ } 提交后统一发出（ChangeNotifier notifyListeners 对位）

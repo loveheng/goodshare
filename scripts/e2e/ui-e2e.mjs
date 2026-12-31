@@ -15,6 +15,7 @@ import path from "node:path";
 const pexec = promisify(execFile);
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const BRIDGE_SH = path.join(ROOT, "scripts/agent-tools/debug-bridge.sh");
+const SEED_SCRIPT = path.join(ROOT, "scripts/e2e/seed-ui-items.mjs");
 const CASES_DIR = path.join(ROOT, "scripts/e2e/ui-cases");
 const BUILD_DIR = path.join(ROOT, "build/e2e");
 const PIXEL_CMP = path.join(ROOT, "native/scripts/pixel_compare.py");
@@ -38,6 +39,8 @@ const SHOT_DIR = opt("--shot-dir", path.join(BUILD_DIR, "ui-e2e-shots"));
 const PRECHECK = flag("--precheck");
 const SELFTEST = flag("--self-test");
 const JSON_MODE = flag("--json");
+const NO_SEED = flag("--no-seed");
+const SEED_ONLY = flag("--seed-only");
 
 function die(msg, remedy) {
   const o = { status: "FAIL", severity: "error", message: msg };
@@ -68,6 +71,61 @@ function lastJson(text) {
     try { return JSON.parse(lines[i]); } catch { /* 继续向上找 */ }
   }
   return null;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- 种子自举（seed-ui-items：文本走 MCP + 图片走 debug 动作） ----------
+async function ensureAppReady() {
+  let s = await bridge(["state"], { timeout: 5000 });
+  if (s.ok && lastJson(s.out)?.ok) return;
+  await pexec("adb", ["-s", DEVICE, "shell", "am", "start", "-n", `${PACKAGE}/.MainActivity`], { timeout: 15000 }).catch(() => {});
+  for (let i = 0; i < 30; i++) {
+    await sleep(500);
+    s = await bridge(["state"], { timeout: 5000 });
+    if (s.ok && lastJson(s.out)?.ok) return;
+  }
+  throw new Error(`App/调试桥未就绪（${PACKAGE}）；先确认 debug 包已安装并启动`);
+}
+
+async function ensureMcpService() {
+  // 通知权限：Android 13+ 前台服务需 POST_NOTIFICATIONS；失败不阻断（部分 ROM 无需）
+  await pexec("adb", ["-s", DEVICE, "shell", "pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS"], { timeout: 10000 }).catch(() => {});
+  const nav = await bridge(["action", "navigate", JSON.stringify({ page: "mcp" })]);
+  if (!nav.ok) throw new Error(`导航 MCP 页失败: ${String(nav.out || "").slice(0, 160)}`);
+  let sw = null;
+  for (let i = 0; i < 20; i++) {
+    await sleep(300);
+    const t = await bridge(["ui-tree"]);
+    const tree = t.ok ? lastJson(t.out) : null;
+    sw = Array.isArray(tree?.nodes) ? tree.nodes.find((n) => n.testTag === "mcp_service_switch") : null;
+    if (sw) break;
+  }
+  if (!sw) throw new Error("MCP 服务页未找到 mcp_service_switch 开关");
+  if (sw.checked === true) return;
+  const tap = await bridge(["action", "tap_node", JSON.stringify({ testTag: "mcp_service_switch" })]);
+  const tapRes = lastJson(tap.out || "")?.result;
+  if (!tap.ok || tapRes?.ok === false) {
+    throw new Error(`点击 MCP 服务开关失败: ${JSON.stringify(tapRes || String(tap.out).slice(0, 160))}`);
+  }
+  for (let i = 0; i < 25; i++) {
+    await sleep(300);
+    const t = await bridge(["ui-tree"]);
+    const tree = t.ok ? lastJson(t.out) : null;
+    const cur = Array.isArray(tree?.nodes) ? tree.nodes.find((n) => n.testTag === "mcp_service_switch") : null;
+    if (cur?.checked === true) return;
+  }
+  throw new Error("MCP 服务开关开启后未变为 checked=true");
+}
+
+async function ensureSeed() {
+  await ensureAppReady();
+  await ensureMcpService();
+  const { stdout, stderr } = await pexec("node", [SEED_SCRIPT, "--device", DEVICE, "--package", PACKAGE], {
+    timeout: 120000, cwd: ROOT, maxBuffer: 4 * 1024 * 1024,
+  });
+  if (String(stdout).trim()) console.log(String(stdout).trim());
+  if (String(stderr).trim()) console.error(String(stderr).trim());
 }
 
 // ui-tree 递归查找：锚点 {key?|label?|text?|type?|checked?...}，字符串子串 + 布尔/数字等值
@@ -152,10 +210,6 @@ async function runStep(step, ctx) {
     case "back": {
       const r = await bridge(["action", "back"]);
       return { r, fail: r.ok ? null : `back 调用失败: ${r.out.slice(0, 200)}` };
-    }
-    case "systemTap": {
-      const r = await bridge(["system-tap", `${args.x},${args.y}`]);
-      return { r, fail: r.ok ? null : `system-tap 失败: ${String(r.out).slice(0, 200)}` };
     }
     case "longPress": {
       const r = await bridge(["action", "long_press", JSON.stringify(args)]);
@@ -342,6 +396,23 @@ async function runStep(step, ctx) {
     }
     case "pixelCompare": {
       // args: baseline（基线 id，同 native/baseline/manifest.jsonl 的 id），threshold 预留
+      // 设备适配：像素基线含状态栏/GPU 渲染差异，仅采集设备（manifest.device）本身有效；
+      // 模拟器/其它设备运行时跳过并留证据（不静默改阈值），真机仍强制对拍。
+      let curSerial = "";
+      try { curSerial = (await pexec("adb", ["-s", DEVICE, "get-serialno"], { timeout: 10000 })).stdout.trim(); } catch { /* 取不到设备号时继续对拍 */ }
+      let baselineDevice = "";
+      try {
+        const lines = readFileSync(path.join(ROOT, "native/baseline/manifest.jsonl"), "utf8").split("\n").filter(Boolean);
+        const hit = lines.map((l) => JSON.parse(l)).find((m) => m.id === args.baseline);
+        baselineDevice = String(hit?.device || "");
+      } catch { /* 缺 manifest 交脚本报错 */ }
+      if (baselineDevice && curSerial && baselineDevice !== curSerial) {
+        console.log(`[pixelCompare] skip ${args.baseline}: 基线设备 ${baselineDevice} ≠ 当前设备 ${curSerial}（像素基线仅采集设备有效）`);
+        return {
+          r: { ok: true, out: { skipped: true, baseline: args.baseline, baselineDevice, currentDevice: curSerial } },
+          evidence: { skipped: "device_mismatch", baselineDevice, currentDevice: curSerial },
+        };
+      }
       const r = await pexec("python3", [PIXEL_CMP, "--baseline-dir", path.join(ROOT, "native/baseline"), "--native-dir", path.dirname(ctx.lastShot || SHOT_DIR)], { timeout: 120000, cwd: ROOT }).catch((e) => ({ stdout: "", stderr: String(e.stderr || e) }));
       const out = (r.stdout || "") + (r.stderr || "");
       const lines = out.split("\n").filter((l) => l.trim().startsWith("{"));
@@ -401,6 +472,20 @@ async function main() {
 
   const all = loadCases();
   if (!all.length) die(`无用例: ${CASES_DIR} 下无 *.json`, "先落 scripts/e2e/ui-cases/*.json");
+  if (!NO_SEED) {
+    try {
+      console.log("[seed] 自动补种（--no-seed 可跳过）…");
+      await ensureSeed();
+    } catch (e) {
+      die(`种子自举失败: ${e.message}`, "看 [seed] 输出；确认 MCP 服务可开启且 debug 包已正确安装");
+    }
+  } else {
+    console.log("[seed] 已跳过（--no-seed）");
+  }
+  if (SEED_ONLY) {
+    console.log("[seed] --seed-only 退出");
+    return;
+  }
   const cases = CASE === "all" ? all : all.filter((c) => c.name === CASE);
   if (!cases.length) die(`未找到用例: ${CASE}`, `可选: ${all.map((c) => c.name).join(", ")}`);
 

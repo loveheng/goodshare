@@ -58,6 +58,8 @@ object VaultSecureGate {
     /** 组合根/Activity onCreate 一次。 */
     fun attach(activity: Activity) {
         activityRef = WeakReference(activity)
+        applied = false
+        if (isSecured) apply()
     }
 
     /** 保险箱视面可见翻转（HomeShell vaultOnly）。 */
@@ -83,25 +85,26 @@ object VaultSecureGate {
         act.runOnUiThread {
             val want = isSecured
             _securedFlow.value = want
-            if (want == applied) return@runOnUiThread
-            applied = want
-            // setFlags/addFlags 走 mForcedWindowFlags 强制位——手动改 attributes 会被
-            // WMS relayout 重算回滚（真机实证：or=81812100 → after=81810100），禁走改参路。
-            val before = java.lang.Integer.toHexString(act.window.attributes.flags)
-            if (want) {
-                act.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else {
-                act.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (want != applied) {
+                applied = want
+                // setFlags/addFlags 走 mForcedWindowFlags 强制位——手动改 attributes 会被
+                // WMS relayout 重算回滚（真机实证：or=81812100 → after=81810100），禁走改参路。
+                val before = java.lang.Integer.toHexString(act.window.attributes.flags)
+                if (want) {
+                    act.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    act.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                val after = java.lang.Integer.toHexString(act.window.attributes.flags)
+                // Recents 兜底屏 = 品牌 splash（鹦鹉螺全遮）；普通语境恢复真截图。
+                if (Build.VERSION.SDK_INT >= 31) {
+                    act.setRecentsScreenshotEnabled(!want)
+                }
+                Log.i(
+                    "VaultSecureGate",
+                    "applied secure=$want (view=$viewVisible depth=$detailDepth before=$before after=$after)",
+                )
             }
-            val after = java.lang.Integer.toHexString(act.window.attributes.flags)
-            // Recents 兜底屏 = 品牌 splash（鹦鹉螺全遮）；普通语境恢复真截图。
-            if (Build.VERSION.SDK_INT >= 31) {
-                act.setRecentsScreenshotEnabled(!want)
-            }
-            Log.i(
-                "VaultSecureGate",
-                "applied secure=$want (view=$viewVisible depth=$detailDepth before=$before after=$after)",
-            )
         }
     }
 

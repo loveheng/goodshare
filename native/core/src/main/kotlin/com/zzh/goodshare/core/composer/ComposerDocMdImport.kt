@@ -15,5 +15,5 @@ fun ComposerDoc.insertSeededFragment(seg: NoteTextSeg, md: String) {
     val caret = (at + frag.plain.length).coerceIn(0, seg.spans.plain.length)
     seg.spans.selBase = caret
     seg.spans.selExtent = caret
-    mergePending(EditOutcome(needsRebuild = true))
+    mergePending(EditOutcome(needsRebuild = true, writeBackSegIds = setOf(seg.id)))
 }

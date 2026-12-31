@@ -26,7 +26,7 @@ last-merge: none
 **可选方案**：
 - A1 人类也可建/改模板（完全 R2 对称）→ 否决：违背「模板由 AI 管理」定位，双写源难收敛
 - **采纳**：管理权归 AI、人类仅消费——模板 CRUD 仅对 MCP（AI）开放，人类端只读预览页；写仍走统一 ItemActionHandler 出口（守 R2「同一落库逻辑」），分层只在**触发权**（谁能发起写）
-**最终决定**：模板 CRUD 走 MCP 工具 + handler.execute（R2 同出口），人类端 TemplatePreviewPage 只读无编辑入口；origin 预留 'user' 暂不放开（放开仅加 UI、不动 schema）；template_output 与 summary_md 语义分离、从首版独立（schema v23）；template_id 松散关联无 FK（删模板不级联删产出）。SSOT = context/epics/ai-template/。
+**最终决定**：模板 CRUD 走 MCP 工具 + handler.execute（R2 同出口），人类端 TemplatePreviewPage 只读无编辑入口；origin 预留 'user' 暂不放开（放开仅加 UI、不动 schema）；template_output 与 summary_md 语义分离、从首版独立（schema v23）；template_id 松散关联无 FK（删模板不级联删产出）。SSOT = context/archive/ai-template/。
 **AI 洞察**：这不是破 R2，而是澄清其边界——R2 防「人与 AI 走不同落库逻辑导致状态不一致」，不是「谁都能触发」；模板写逻辑仍单一出口，仅把触发权授予 AI，与 ai-app-split「goodshare 持数据、AI 经 MCP 托管」同构。
 
 ### [2026-10-14] 模板应用 = 复刻 llm_summarize 远程任务接缝（派发给 AI 的待办） (src: 用户+AI)
@@ -59,5 +59,16 @@ last-merge: none
 - **采纳**：① `_applyAiResult` 对 `template_apply:<id>` 分支早退（镜像 clip/块任务先例），只写模板三列（打码+版本锚），条目级字段零触碰，无产出连模板列也不写；② 授权下沉入队口——远程入队点 `actor==ai && ai_visible=0` 拒（forbidden+hint），`actor==ui`（人类显式触发）= 一次性授权；claim 信任已入队任务（byId 去 aiVisible 过滤，Vault/已删天然挡）；③ 详情页呈现规约四条（入口降权/渐进披露/选择器 BottomSheet+原文不改明示/状态与 stale 完备）
 **最终决定**：SSOT = docs/design/ai-template.md（本次新建）；只追加语义以「apply 前后 human_md/raw_content 逐字相等（含空 human_md 条目）」为测试钉子。同条目同模板 active 任务在队即拒（防连点）。
 **AI 洞察**：断点②的根因是「读门禁放在读取侧、而写入侧无门禁」的倒置——v20 设计时所有 LLM 都在本机管线（pipeline 主体天然可信），迁宿主后 claim 成为新的读取面，门禁位置却没跟着搬到入队口。修法不是给 claim 打补丁，而是把授权判定放回「谁发起」：人类显式触发=授权，AI 发起=守 ai_visible——与 set_vault「移出仅 UI」同款主体思想。
+
+## perf-tuning
+
+### [2026-12-31] 性能调优立项：数据驱动基线先行 + 三项范围收窄 (src: 用户+AI)
+**场景/痛点**：native-rewrite 收尾后（E4 对拍 PASS、R8 双包绿）转入预防性性能优化；项目此前零性能度量数据，直接修挂账收益不可证（可能花力气修无感项）。
+**可选方案**：
+- A1 跳过基线直接修已知挂账 → 否决：收益不可证，可能优化非热点
+- A2 全家桶（JMH + Macrobenchmark CI 化 + 每 PR 性能门禁）→ 否决：工具链/CI 成本高，预防性优化不需要每 PR 门禁
+- **采纳**：C 轻量三层基线（JVM `PERF_RUN=1` 按需基准 + 真机 Macrobenchmark 验收位可降级 + APK 体积记录）→ 数据定热点 → 逐项修复（每修复测试先行）
+**最终决定**：范围收窄三项主攻——冷启动（Baseline Profile 为明牌：项目当前无 profileinstaller）、列表滚动（角标 stat IO 嫌疑）、LIKE→FTS（对照裁决）；内存/MCP 响应/APK 体积降为顺手记录。准入判定 S1 放行（摸底=新增测试面非补丁，六信号不命中；热点修复逐项过闸）。SSOT = docs/design/perf-tuning.md。
+**AI 洞察**：无体感痛点的预防性优化，价值结构=「摸底可能得出不值得修的结论」+ 大提升几乎必然集中在缺 Baseline Profile 的启动路径；JVM 计时定位为同机相对对照（sqlite-jdbc vs 真机 framework SQLite 方向可比、绝对值不可比）。（约束后续工作：范围结论同步 epic memory）
 
 ## misc

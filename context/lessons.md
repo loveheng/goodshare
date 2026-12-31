@@ -2,8 +2,8 @@
 dev-loop: lessons
 format: v1
 epic: global
-total-merged: 9
-last-merge: 2026-11-22
+total-merged: 11
+last-merge: 2026-12-31
 ---
 
 # lessons
@@ -56,9 +56,13 @@ widget 测试接入持久化后三坑：①跨用例泄漏（FFI 内存库全进
 
 引擎装载 GPU backend 稳定失败 Input tensor not found（同文件昨天能跑今天不能——文件完整性对账 complete:true 排除截断，一度误判源文件损坏） ➔ integration test 装机清零同时删了两族运行库；litertlm 模型的 NPU 档运行库缺位 → Runner 静默 fallback GPU → 该模型 GPU delegate 输入签名不兼容即报 tensor not found——运行库缺位的 fallback 失败伪装成模型损坏 ➔ 设置页装回 LiteRT-LM NPU 运行库（litertlm-npu-install，65MB 级下载件）即愈（NPU 档 112ms TTFT）；排查顺序 = 先 asset_probe 对账文件 → 再查运行库安装态（两族运行库是数据目录内的下载件，随数据清零消失） (Ref: goodhub-local-plugin)
 
+「回归钉」引用必须先核实体存在再写进保障记录：lessons/记忆声称的钉子测试可能从未落盘、或修复代码已随重构退役（实录：「续行缩进三例」在 ComposerDocKindTest 零例、setLineKindAction 已退役——该 bug 实际无测试保护） ➔ 写「回归=X 测试」前 grep 测试文件数 @Test 与修复代码现存性；发现假钉立即登记待补，不得继续当保障引用 (源: editor-issue-audit 2026-12-16 设计评审)
+
 ## parser
 
 往多分支解析正则中间插入新分支后，其后所有捕获分组号整体位移，handler 按旧号取组静默错位（链接被判成下划线） ➔ 分支与分组号必须同轮成对改；既有 serialize 往返测试兜住——解析类改动必须带往返幂等测试 (Ref: goodshare)
+
+贪婪 URL 正则把 markdown 链接体连体吞进 match（标题落成单个左方括号残渣） ➔ parseCollectedText 先用链接令牌正则剥壳为纯文再取 URL 与标题素材，链接文本为 URL/空时丢弃 text 位 ➔ 多形态输入的解析先剥壳归一再取素材，禁在原始串上直接贪婪匹配；回归钉 TextParseTest (源: md-link-title-residue / editor-issue-audit)
 
 ## 富文本
 
@@ -86,62 +90,31 @@ PRAGMA sqlite_version 在 sqflite_common_ffi 返回空结果集，快照代码 .
 
 转盘反悔停留交互改造丢提交：三级选中后停留期内一打字即触发 keyPressed 收合，原实现把挂起中的选择作废——快节奏「选完立刻打字」流静默丢格式（真机实证「选了没效果」） ➔ 把「立即生效」改为「延迟生效」时，所有既有打断路径（打字即收/失焦收/宿主闭合）必须重新处置：打断应视为强确认（post-frame 先落地挂起选择再退场），而非作废；交互语义变更的影响面=全生命周期而非新增路径 (Ref: goodshare)
 
-## 待归并（inbox）
+## compose/ui
 
-- [mcp] [mcp] 现象: AndroidRuntime FATAL ForegroundServiceStartNotAllowedException 从 Application.onCreate 炸穿进程，goodhub 侧 plugin cold-start timeout (5000ms) ｜ 根因: 后台进程被 binder bind 冷启动时无 FGS start 权限，McpController.enable 的 ForegroundCoordinator.acquire 未捕获且位于 restoreIfNeeded 链路 ｜ 处置: enable() 内 try/catch acquire 转 error 字符串路径（shutdown+return），restoreIfNeeded 既有 error 分支容错打印 ｜ 回归: 模拟器 force-stop goodhub 后冷启动，logcat 无 FATAL 且 [plugin-mount] ✓ 自动挂载 (Ref: goodhub-联调-binder冷启动FGS) (Ref: misc)
+**状态订阅禁藏短路表达式尾（&&/|| 右侧）**：Compose 快照观察器只订阅组合期**实际读取过**的状态——Kotlin `&&`/`||` 短路求值会跳过短路右侧的状态读。把订阅锚写进 `(hasContent || tags.isNotEmpty()) && revision >= 0` 的 `&&` 尾：空内容时左侧 false 短路、revision 永不被读取 → 该作用域不订阅 revision → 此后 `revision++` 写无失效对象 → CTA 恒灰且点击无效（唯面板重建全新组合才重评点亮，制造「时灵时不灵」假象）。修法=状态无条件读取作局部锚（`val tick = revision`）再进表达式，订阅红线注释留痕禁移回短路内。回归=真机 uiautomator 双向钉：清空按钮实时熄灭 + 输入实时点亮（修复前输入方向恒灰） (源: quicknote-cta / editor-issue-audit 2026-12-28)
 
-- [TextParse] 现象: 标题落成单个左方括号（正文为多行 md 链接 [url](url)） 根因: URL_RE 贪婪匹配把 md 链接体连体吞进 match，replaceFirst 删除后仅剩开头括号残渣进入 firstLineTitle 处置: parseCollectedText 先用 MD_LINK_RE 把链接令牌剥壳为纯文再取 URL 与标题素材，链接文本为 URL/空时丢弃 text 位；回归钉 TextParseTest 4 例 回归: native/core/src/test/kotlin/com/zzh/goodshare/core/share/TextParseTest.kt (Ref: md-link-title-residue) (Ref: editor-issue-audit)
+**固定高度节点挂 windowInsetsPadding 必须 padding 在前**：modifier 链 `height(48dp)` 先钳总高、`windowInsetsPadding(ime)` 在内扣除，inset>48 时内容区被钳到 0——节点仍占位但图标零空间不绘制（「占空间不显示」，真机像素条带均一实证）。修法=inset padding 提到 height 之前（padding 在外撑总高，内容落键盘上沿）。回归=真机像素采样键盘上沿条带亮度 (源: 编辑器工具行不显示 / editor-issue-audit)
 
-- [composer列表] 现象: 双回车出列后光标/文字悬在列表缩进位回不到行首 | 根因: enterOnListLine 退出分支走 enterWithAttrs 就地插 
- 不拆段，出列行仍留在带 28dp 凹槽的列表段内 | 处置: 退出分支改走 backspaceOutdentAt 同口径（摘零宽 run+拆独立空段+焦点落新段行首）；同口径出列修复在 backspaceOutdentAt 已有先例（2026-11-29） | 回归: ComposerDocSegTest.列表行回车建空项后再按退出 (Ref: composer列表) (Ref: editor-issue-audit)
+**列表行属性 run 是普通可变列表原位变更（非快照态）**：Compose 观察不到——行属性应用后分支判定（复选框/凹槽显隐）滞留旧态。修法=订阅 renderTick（挂分支判定之前）强制每次 reflect 重判分支 + ListGutter 以 `key(renderTick)` 强制重绘。回归=真机待办勾选/摘属性复验 (源: 编辑器S1显隐、composer-backspace / editor-issue-audit)
 
-- [composer-backspace] 现象: 空列表项按退格无反应，子弹标不消失（真机 w1/w2 对照实证） | 根因: backspaceOutdentAt 行属性命中判定用左闭右开 ls<it.end，空项零宽 run(start==end==ls) 恒不命中，退格落 IME 删 
- 整行并吞；且摘属性不改文本时 reflect 不更新镜像，凹槽残留旧态 | 处置: 谓词统一为闭区间（listRuns/levelRuns 同改）+ reflect 后 ListGutter 以 key(renderTick) 强制重绘 | 回归: ComposerDocSegTest 空项退格摘属性例 (Ref: composer-backspace) (Ref: editor-issue-audit)
+**ListGutter 行几何禁用 TextMeasurer 估算**：估算行高与 BasicTextField 实际行距逐行累积偏差，子弹标自第 4 行起飘进行间空隙（引擎 listRuns 全程正确——纯渲染层几何错）。修法=onTextLayout 真实排版 getLineTop/Bottom 逐行，估算仅作未就绪回退。回归=ComposerDocSegTest 列表续行 2 例 + 真机 7 行列表截图逐行对齐 (源: list-gutter-drift / editor-issue-audit)
 
-- [composer-list] 现象: 列表多行时子弹标自第4行起消失、续项看似退列（真机截图+list-debug日志实证） | 根因: ListGutter 用 TextMeasurer 估算行高与 BasicTextField 实际行距存在逐行累积偏差，圆点上飘进行间空隙；引擎 listRuns 全程正确 | 处置: ListGutter 行几何改用 onTextLayout 真实排版 getLineTop/Bottom 逐行，估算仅作未就绪回退；EditorSegField 挂 textLayout 状态随重排版刷新 | 回归: ComposerDocSegTest 列表续行2例+真机7行列表截图逐行对齐 (Ref: list-gutter-drift) (Ref: editor-issue-audit)
+**列表出列统一走 backspaceOutdentAt 同口径**（摘零宽 run + 拆独立空段 + 焦点落新段行首）：enterOnListLine 退出分支就地插 `\n` 不拆段，出列行仍留带 28dp 凹槽的列表段内（光标悬缩进位回不到行首）。同口径先例=退格出列（2026-11-29）。回归=ComposerDocSegTest.列表行回车建空项后再按退出 (源: composer列表 / editor-issue-audit)
 
-- [编辑器S1显隐] 非编辑行markdown标记泄漏 每段独立BasicTextField的selection.start未聚焦恒为0，revealAt误判光标在段首行 EditorSegField加onFocusChanged焦点态，未聚焦段caret传-1；hiddenMarkerRanges把caret<0视为全隐藏（防coerceIn钳回0） 真机复验：光标在正文行时标题/列表/引用标记全隐藏，列表只剩•字形（.e2e-33.png） (Ref: editor-issue-audit)
-
-- [编辑器工具行不显示] 现象: 键盘展开后底部工具行占位但图标不绘制（uiautomator 语义树缺席+像素条带均一） | 根因: Compose modifier 链 height(48dp) 先钳总高、windowInsetsPadding(ime) 在内扣除，inset>48 时内容区被钳到 0——节点仍占位 | 处置: inset padding 提到 height 之前（padding 在外撑总高，内容落键盘上沿） | 回归: 真机像素采样键盘上沿条带 max 亮度>200（build/e2e/toolbar_fix_strip.png）(Ref: editor-issue-audit) (Ref: editor-issue-audit)
-
-- [composer] 序号标记删除后被复活：软键盘退格删 '2. 乙行' 的标记字符，标记删掉后立即复活，用户永远删不掉；且恢复重插与 IME 光标错位导致后续输入不显示 软键盘退格走 onValueChange（不触发 KeyEvent 按键门 segBackspaceAtStart），删标记字符后行变 plain，命中 ⑤格式退化自动恢复（不限删光场景）→ setLineKind 重插标记 → 无限复活 退化自动恢复加 isBlank 门禁（仅删光场景恢复空列表项，保留设计本意）；行内仍有文字的标记删除不恢复，用户可自由删标记。回归=logcat 退化恢复触发=0 (Ref: debug-bridge-e2e)
-
-- [composer] 选列表在已有行加两个空格：行尾出现 '-   '，多列表笔记持续堆积缩进空行（用户感知为全篇格式错乱） softNewline 列表行软换行插 "
-  " 两空格缩进（续行并入同一项的设计），而 setLineKindAction 对 "  " 续行 parseLine=PLAIN markerEnd=0，替换区为零 → "- "+缩进 原样残留 setLineKindAction 行首缩进并入替换区一并剥除+无变化判定计入缩进（indent==0 才早退）；回归钉子=ComposerDocKindTest 续行缩进三例（⚠ 2026-12-16 核实：该三例从未落盘——测试文件仅 5 例零续行缩进；且修复代码 setLineKindAction 已随行属性真相重构退役，现行 softNewline 插缩进路径无任何回归钉，待补） (Ref: debug-bridge-e2e)
-
-- [cli-dpr-coordinate] editor-smoke 偶发 FAIL+详情页语义漂移：同一 tap_text 卡片有时开编辑面板有时开详情页，语义 click 与指针行为看似不等价 debug-bridge.sh tap_text/tap_bounds 对语义 bounds 再乘 dpr 3.5——Flutter 期语义树给逻辑坐标，原生契约给物理像素（AI_INTEGRATION §5 禁再乘 dpr）；×3.5 后坐标打飞，歪打在记点什么…输入框上开面板，造成『指针开面板/语义开详情』假象 CLI 物理坐标直用；跨端迁移期凡带坐标换算的脚本必对齐新契约 §5。此前 lessons 的 aar-semantics-vs-pointer 结论作废（是本 bug 假象）：语义句柄与指针点击在卡片上行为一致=开详情 (Ref: cli-dpr-coordinate) (Ref: debug-bridge-e2e)
-
-- [aar-semantics-vs-pointer] 假设 AAR tap_node 语义 click 与 tap_text 指针点击行为等价，改 tap_text 优先语义后 editor-smoke 语义漂移（编辑面板变详情页） Compose 卡片节点：performClick（semantics via）绑定的 onClick 是 onOpenDetail，而指针 tap 落点触发的是编辑面板入口——同一视觉卡片双入口，语义句柄与坐标命中走不同回调 语义等价须逐节点实证，不可框架级默认替换；tap_text=指针口径、语义 click 显式声明。配套规约：AAR 文档口径超前装机版时（wait_ui 未注册/ui_contains 无 label 兜底），框架做 native 优先+客户端兜底双层 (Ref: tap-equivalence) (Ref: debug-bridge-e2e)
-
-- [native-ui-inbox] 全量回归置顶动作后 App 启动即崩 IndexOutOfBoundsException（InboxPage.kt:219 items[i]），单用例跑不复现、连跑复现 LazyVerticalStaggeredGrid items(count){ items[i] } 模式：count 用旧快照、item lambda 读新 State 列表——置顶使条目在 pinned/items 间迁移时索引越界 改 List 重载 items(list, key={it.id!!}){ } 让 lambda 闭包条目本身、按 id 稳定追踪。回归钉：editor-smoke+selection-smoke 连续执行 (Ref: inbox-staggered-index) (Ref: debug-bridge-e2e)
-
-- [native-debug-bridge] ui-e2e 锚点断言「退出选择」恒 0 命中，但 ui-tree 文本列表肉眼可见该节点；tap_text 同样不中 Compose 选择面 ActionBar 等控件语义只挂 label(contentDescription) 不挂 text，text 锚点单字段匹配漏检；另 Node execFile stdin 管道不关闭会使 CLI 内 $(cat) 永久阻塞 ui-e2e treeFind 的 text 锚点兼容 label 字段；debug-bridge.sh stdin 读加 timeout 2 护栏；长按入口用 long_press semantics consumed 验证。回归钉：scripts/e2e/ui-e2e.mjs treeFind + selection-smoke 用例 (Ref: debug-bridge-anchor-label) (Ref: debug-bridge-e2e)
-
-- [native-debug-bridge] CapabilityRegistry.freeze 装配期抛 IllegalArgumentException（重复 edgeId / 未注册 actionId navigate）App 启动即崩；back 动作库内 findActivity(rootView.context) 真机取不到 Activity 回 navigator_unavailable freeze 期强校验：edgeId 全局唯一、step 引用的 actionId 必须已在 CapabilityRegistry.actionRegistry 注册；back 依赖 rootProvider 上下文链解析 Activity 本机不可达 edgeId 加节点前缀去重；actionRegistry.register(ActionDescriptor(navigate)) 委派 DebugActions 后再 freeze；back 宿主 actionHandler 前拦截委派 NavController.popBackStack。回归钉：native/app/src/debug/.../DebugBridgeWiring.kt 装配序列 (Ref: debug-bridge-capability-freeze) (Ref: debug-bridge-e2e)
-
-- [android-http] 含中文请求体 POST /mcp 0 字节响应挂死至超时、delete_item 真机未落库且无报错 serve() 以 Content-Length（字节单位）作 CharArray 长度按「字符」读 body——UTF-8 多字节时字节>字符永远读不满，服务端阻塞至 soTimeout 且外层 catch(Exception) 静默吞掉，响应永不写出 字节级 readLine(InputStream)（不预读）+ 字节级读 body 再 UTF-8 解码（McpHttpServer.kt serve()）；回归=native/app/src/test/kotlin/com/zzh/goodshare/mcp/McpHttpServerBodyTest (Ref: native-rewrite)
-
-（空——2026-11-22 归并清零：组合根-lazy重入/MCP-FGS-竞态/JNA-android变体 三件入 §native-rewrite 前置尾；联调-挂载归属核对与既有正文件重复仅删）
-
-## 真机自动化（e2e）
-
-通用宿主只提供推理与任务管线，不为单个服务做适配；领域形态校验归数据 owner 的 AI 结果回写动作层，不合规产出必须拒绝并给出可行动原因（last_note），禁止静默净化或记成成功。验收侧用形态护栏断言 + --repeat N 重复采样量化 AI 产出不确定性。回归：--self-test 含「抓整段文本切碎/抓超长标签」坏样本，--case tags --repeat 3 如实暴露 0/3 PASS。
-
-造条目会顺带入队本地管线任务，其回写与远程 apply_ai_result 抢 expected_version 乐观锁，表现为「回写被拒：version_conflict」且任务 failed、产出为空；用例入队前须按 list_jobs 等本条目本地任务全部终态，生产侧竞态另记跨仓移交件，不放宽断言。回归：ai-e2e --case all 摘要稳定 PASS，报告 evidence.localJobsAtEnqueue 可核对。
-
-状态类观测一律走注入端口的结构化 JSON（stateProvider），不用控件树显隐：setState 后控件树要下一帧重建，页面栈叠加时锚点命中的可能是非栈顶实例，UI 显隐状态不是可靠观测源；UI 动作只用于触发开关类操作。回归：ai-e2e precheck 不依赖 mcp-token-value/reveal 锚点，--self-test 10/10。
-
-logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台时 am start 不重跑入口、令牌行不会重新产出（令牌每次启动轮换且只经 logcat）。发现失败须 am force-stop + am start 真冷启动自愈，并轮询 /debug/action ping 的 contextReady；MCP 令牌改从 /debug/state.app.mcpToken 结构化读取。回归：ai-e2e --precheck 在日志被冲刷后仍通过，报告无令牌泄露。
-
-造条目入队命令本身写 is_processed=0 并递增 version——护栏若拿造条目后的旧 version 当「回写是否发生」基准，会误报「version 变了，回写未被整批拒绝」。入队后再取一次 get_item 快照作为 version 基准，护栏路径要求 version 与入队后相同。回归：ai-e2e --case tags --repeat 3 3/3 护栏生效 PASS，报告 evidence.versionAtEnqueue 可核对。
+**零宽 run 命中判定用闭区间**：backspaceOutdentAt 行属性命中 `ls < it.end` 左闭右开，空项零宽 run（start==end==ls）恒不命中 → 退格落 IME 删 `\n` 整行并吞。谓词统一闭区间（listRuns/levelRuns 同改）。回归=ComposerDocSegTest 空项退格摘属性例 (源: composer-backspace / editor-issue-audit)
 
 ## native-rewrite
+
 ### 迁移-基线介质-物理口径（native-rewrite 2026-11-23）
+
 像素基线对拍必须先铁证「基线帧的物理窗口范围」再开工：基线帧（Flutter RepaintBoundary 采集）帧顶=物理 0、帧底=2716（window 底=nav bar 区上沿）——用线上包 uiautomator 三锚（搜索 239/tab 2576/口号 379）与基线帧内坐标全重合实证。反面教训：假设「帧顶=84」（非边到边 window 惯性推断）导致 20dp 补偿体系整体建在错位坐标系上，五页 offset 全部错向，十余轮迭代反复横跳——**先锚定坐标系，再谈修正值**；活体锚（线上包 uiautomator）>单帧推断。
 
 ### 迁移-像素对拍-错口径迭代（native-rewrite 2026-11-23）
+
 错口径下的「PASS」是假象：帧内对齐（offset 57）下 home ＋ 块「像素级重合」，物理上 native UI 整体偏低 84px（=挖孔机 status_bar_height 141 vs 基线态 84 的差）。判据：对拍交集=两帧物理范围交集（基线[141,2716) vs native[141,2800) 交集 [141,2716)），且底栏/拉手让位、Tab 驱动坐标等下游布局全部随之重校（T4.3「底栏 insets 零」裁决系错口径产物，已反转=NavigationBar 恢复 M3 默认让位+QuickNoteBar 不加 navigationBarsPadding 防双让位）。offset 视觉修正不改变布局占位（Scaffold contentPadding 按占位算）——级联面（空态/正文首间距）必须实测差值法逐一定锚，禁推算。
- 前置（源：goodhub / goodTools / shiguang 迁移教训前置吸取，2026-11-21）
+
+### 前置教训（源：goodhub / goodTools / shiguang 迁移教训前置吸取，2026-11-21）
 
 > 来源：goodhub 仓 lessons §native-migration（已按 MCP 宿主架构过滤 shiguang 14 条）+ goodTools lessons §kotlin 移植纪律 + shiguang 原生教训族与 devlog 施工纪律。按 goodshare 架构对号过滤后前置登记——**E0 开工前必读，到对应阶段不得重新踩**。
 
@@ -213,10 +186,38 @@ logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台
 
 【compose-ime容器基准】Modifier.imePadding 的 inset 以**窗口底**为基准，与容器自身在窗口内的位置无关——当容器底边高于窗口底（如面板悬在底栏带上沿时），imePadding 会过度上提（差值=底栏带高度），容器内下半区成死带被感知为「遮罩盖内容」；容器不满窗口高时禁用 imePadding，改用 windowInsetsPadding(WindowInsets(bottom = imeInset − hostBottomOffset)) 手动校准，hostBottomOffset=窗口高−容器 boundsInWindow().bottom | 回归: quick-note 面板键盘展开态工具行 bounds 非零 (源: debug-bridge-e2e)
 
-## native-rewrite
-
 【Compose State 快照构造即播种】UI 可观测列表快照（`segsView` 之类 `mutableStateOf<List>`）初值设 `emptyList()`、只靠 `reflect()`/`loadRows()` 副作用填充 ➔ 宿主首次组合（`ComponentActivity` 测试空壳、详情页初次进编辑态）只构造 State 不调装载口 → LazyColumn items 为 `[0,0)`，测试报 `Can't scroll to index N, out of bounds`，真机表现为首次进入空白直到用户操作触发 reflect ➔ 修法=构造时以引擎数据播种初值 (`doc.segs.toList()`)，装载口仍保留供后续重载；测试构造 State 后若未走宿主装载路径即复现此坑，修实现后原测试即为回归守卫 (源: AVD instrumentation / editor-issue-audit)
 
 【R8-JNI签名锁死】JNI `GetStaticMethodID` 按**完整签名描述符串**反查（含参数与返回类型的类名），Java 侧 `-keep class X { *; }` 只保类名/方法名/参数类型——返回类型或参数类型的类被 R8 改名即描述符失配 → `UnsatisfiedLinkError: Can't obtain static method ...`；唯一调用方在 JNI（Java 面零调用者、纯死代码面）的方法连依赖类型一起被裁/改名，六类白名单式局部 keep 防不住，须包级 keep（`-keep class com.sun.jna.** { *; }`）。实证链：`Native.fromNative(Class,Object)` 返回类型 `NativeMapped` 被改名 lu2 → JNA initIDs 反查失败 → rich_text 首次使用（条目标题 rtTitleToPlain）即崩 | 回归: apkanalyzer dex packages 验 release 中 `fromNative(java.lang.Class,java.lang.Object)` 返回类型原名 (源: editor-issue-audit release 保存闪退)
 
 【R8-services变体作用域】`src/main/resources` 进**全部变体**——debug-only 依赖（debugImplementation coroutines-test）的 ServiceLoader 注册文件必须随依赖落 `src/debug/resources`；放 main 则 release 带悬空 provider 条目（services 文件列了 APK 里不存在的类），任何未捕获协程异常走到 `CoroutineExceptionHandlerImplKt.<clinit>` 装配 handler 时 ServiceLoader 迭代到该条目即 `ServiceConfigurationError` 崩（R8 资源收缩器只改写 kept 类的 provider 行，悬空行原样保留） | 回归: CoroutineServicesResourceTest（main 无 test provider + debug 双条目）+ unzip release 验 services 无 coroutines.test 字样 (源: editor-issue-audit release 保存闪退)
+
+## 真机自动化（e2e）
+
+通用宿主只提供推理与任务管线，不为单个服务做适配；领域形态校验归数据 owner 的 AI 结果回写动作层，不合规产出必须拒绝并给出可行动原因（last_note），禁止静默净化或记成成功。验收侧用形态护栏断言 + --repeat N 重复采样量化 AI 产出不确定性。回归：--self-test 含「抓整段文本切碎/抓超长标签」坏样本，--case tags --repeat 3 如实暴露 0/3 PASS。
+
+造条目会顺带入队本地管线任务，其回写与远程 apply_ai_result 抢 expected_version 乐观锁，表现为「回写被拒：version_conflict」且任务 failed、产出为空；用例入队前须按 list_jobs 等本条目本地任务全部终态，生产侧竞态另记跨仓移交件，不放宽断言。回归：ai-e2e --case all 摘要稳定 PASS，报告 evidence.localJobsAtEnqueue 可核对。
+
+状态类观测一律走注入端口的结构化 JSON（stateProvider），不用控件树显隐：setState 后控件树要下一帧重建，页面栈叠加时锚点命中的可能是非栈顶实例，UI 显隐状态不是可靠观测源；UI 动作只用于触发开关类操作。回归：ai-e2e precheck 不依赖 mcp-token-value/reveal 锚点，--self-test 10/10。
+
+logcat 是环形缓冲，[debug-bridge] 启动行会被冲刷；App 已在前台时 am start 不重跑入口、令牌行不会重新产出（令牌每次启动轮换且只经 logcat）。发现失败须 am force-stop + am start 真冷启动自愈，并轮询 /debug/action ping 的 contextReady；MCP 令牌改从 /debug/state.app.mcpToken 结构化读取。回归：ai-e2e --precheck 在日志被冲刷后仍通过，报告无令牌泄露。
+
+造条目入队命令本身写 is_processed=0 并递增 version——护栏若拿造条目后的旧 version 当「回写是否发生」基准，会误报「version 变了，回写未被整批拒绝」。入队后再取一次 get_item 快照作为 version 基准，护栏路径要求 version 与入队后相同。回归：ai-e2e --case tags --repeat 3 3/3 护栏生效 PASS，报告 evidence.versionAtEnqueue 可核对。
+
+**uiautomator bounds 本就是物理像素，坐标换算脚本禁再乘 dpr**：Flutter 期语义树给逻辑坐标、原生契约给物理像素——debug-bridge CLI 对语义 bounds 再乘 dpr 3.5 后坐标打飞，歪打在输入框上造成「指针开面板/语义开详情」假象（曾误导出「语义 click 与指针不等价」的作废结论：语义句柄与指针点击在卡片上行为一致=开详情）。跨端迁移期凡带坐标换算的脚本必对齐新契约 §5；语义等价须逐节点实证，不可框架级默认替换。回归=editor-smoke/selection-smoke 连续执行 (源: cli-dpr-coordinate、tap-equivalence / debug-bridge-e2e)
+
+**文本锚点须兼容 label 字段 + stdin 管道护栏**：Compose 选择面 ActionBar 等控件语义只挂 label(contentDescription) 不挂 text，text 单字段匹配恒 0 命中（肉眼可见节点）；另 Node execFile stdin 管道不关闭会使 CLI 内 $(cat) 永久阻塞。修法=treeFind text 锚点兼容 label；debug-bridge.sh stdin 读加 timeout 护栏；长按入口用 long_press semantics consumed 验证。回归=scripts/e2e/ui-e2e.mjs treeFind + selection-smoke (源: debug-bridge-anchor-label / debug-bridge-e2e)
+
+**freeze 期强校验 + Activity 解析委派**：CapabilityRegistry.freeze 装配期抛 IllegalArgumentException（重复 edgeId / 未注册 actionId）App 启动即崩；back 动作库内 findActivity(rootView.context) 真机取不到 Activity 回 navigator_unavailable。修法=edgeId 加节点前缀去重；actionRegistry.register(ActionDescriptor(navigate)) 委派 DebugActions 后再 freeze；back 宿主 actionHandler 前拦截委派 NavController.popBackStack。回归=DebugBridgeWiring.kt 装配序列 (源: debug-bridge-capability-freeze / debug-bridge-e2e)
+
+**LazyColumn/StaggeredGrid items 禁 count×lambda 双源**：`items(count){ items[i] }` 模式 count 用旧快照、item lambda 读新 State 列表——条目跨分区迁移（置顶 pinned/items）时索引越界启动即崩（单用例跑不复现、连跑复现）。修法=List 重载 `items(list, key={it.id!!}){ }` 让 lambda 闭包条目本身、按 id 稳定追踪。回归=editor-smoke+selection-smoke 连续执行；全仓列表稳定 key 同口径 6 处已对齐（InboxPage 2026-11-24 修复口径） (源: inbox-staggered-index / debug-bridge-e2e)
+
+**HTTP body 读取必须字节级**：serve() 以 Content-Length（字节单位）作 CharArray 长度按「字符」读 body——UTF-8 多字节时字节>字符永远读不满，服务端阻塞至 soTimeout 且外层 catch 静默吞掉，响应永不写出（含中文请求体 POST /mcp 0 字节响应挂死、delete_item 真机未落库且无报错）。修法=字节级 readLine(InputStream)（不预读）+ 字节级读 body 再 UTF-8 解码。回归=McpHttpServerBodyTest (源: android-http / native-rewrite)
+
+**后台 binder 冷启动无 FGS start 权限**：AndroidRuntime FATAL ForegroundServiceStartNotAllowedException 从 Application.onCreate 炸穿进程（宿主侧表象=plugin cold-start timeout 5000ms）——后台进程被 binder bind 冷启动时无 FGS start 权限，enable 链路 ForegroundCoordinator.acquire 未捕获。修法=enable() 内 try/catch acquire 转 error 字符串路径（shutdown+return），restoreIfNeeded 既有 error 分支容错。回归=模拟器 force-stop 后冷启动，logcat 无 FATAL 且 [plugin-mount] ✓ 自动挂载 (源: goodhub-联调-binder冷启动FGS / misc)
+
+**个人主装机禁跑 gradle connected/instrumented 测试面（UTP pm clear 事故）**：AGP9 connectedBenchmarkAndroidTest 在日常主装机跑 Macrobenchmark 后 app 数据被清空且 app 被卸载（logcat「Force stopping/clear data/clearApplicationUserData」+ 测后「deletePackageX」双包卸载） ➔ AGP9 UTP 对 instrumentation target 包测前 pm clear、测后卸载双包——「干净测试环境」语义与个人装机数据面直接冲突，且本仓 app 为 arm64 纯净包（x86_64 模拟器不可 run），专用设备缺位时 connected 面无安全落点 ➔ 个人主装机严禁任何 gradle connected/instrumented 面（macrobenchmark/BaselineProfile 生成/instrumentedAndroidTest）；个人装机性能采集一律走 app-debug-bridge（不装包、不 pm clear、不卸载）；connected 面仅限专用测试设备。回归=本规则 + context/todos.md 防回潮待办（真机验收窗口作业前清单核对） (源: device-connected-utp / perf-tuning T1.3 事故)
+
+## 待归并（inbox）
+
+- [native-jna] 现象=:app 单测 list_items 经 HTTP 返回空帧（serve() 外层 catch 静默吞异常），直调 engine.handleJsonRpc 捕获 UnsatisfiedLinkError: com/sun/jna/linux-x86-64/libjnidispatch.so not found ➔ 根因=:app 主依赖对 :core 传递的 jna jar 显式 exclude（运行时独用 AAR 口径），单测 classpath 无 jnidispatch；list_items→previewOf 走 rich_text JNA 首次触发加载，既往 :app 单测无一触碰该面故长期未暴露；另 :app 缺 :core 同款 RICH_TEXT_LIB/uniffi.libraryOverride 注入 ➔ 处置=:app testImplementation jna:5.17.0（jar 变体仅测试面，AAR 运行时口径不变）+ tasks.withType<Test>().configureEach 注入 RICH_TEXT_LIB/uniffi.libraryOverride（兄弟仓 cargo 产物探测，release 优先 debug 兜底）；回归钉=McpHttpPerfTest（PERF_RUN=1 跑 list_items 往返即钉） (Ref: perf-tuning)

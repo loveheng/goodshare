@@ -170,6 +170,12 @@ object GoodshareSchema {
         // ── T1.2 裁决收敛增量（Dart _createAll 无此二索引、仅升级路径有——native 三态统一都有）──
         "CREATE INDEX IF NOT EXISTS idx_inbox_ai_visible ON inbox_items(ai_visible)",
         "CREATE INDEX IF NOT EXISTS idx_templates_workspace ON templates(workspace_id)",
+        // ── perf-tuning T3-3 收敛增量（2026-12-31 JVM 基线裁决）：list 分页 ORDER BY
+        // created_at 全表排序 30ms@10k 实测（docs/design/perf-tuning.md 基线表）——单列
+        // created_at 索引被等值索引 idx_inbox_vault 抢选（EXPLAIN 实测），复合索引
+        // （等值+等值+排序三合一）严格占优；同 T1.2 裁决口径（native 收敛增量，
+        // Dart 侧冻结），ensure 见 onSameVersion
+        "CREATE INDEX IF NOT EXISTS idx_inbox_list_created ON inbox_items(is_vault, is_deleted, created_at)",
     )
 
     /** onOpen（db.dart onOpen 逐字）：外键级联 + 忙等待 5s（双连接争写缓解 R1）。 */
@@ -426,6 +432,8 @@ object GoodshareSchema {
     private fun onSameVersion(conn: Connection) {
         execute(conn, "CREATE INDEX IF NOT EXISTS idx_inbox_ai_visible ON inbox_items(ai_visible)")
         execute(conn, "CREATE INDEX IF NOT EXISTS idx_templates_workspace ON templates(workspace_id)")
+        // perf-tuning T3-3：列表复合排序索引（幂等 ensure，裁决索引族同口径）
+        execute(conn, "CREATE INDEX IF NOT EXISTS idx_inbox_list_created ON inbox_items(is_vault, is_deleted, created_at)")
     }
 
     /**

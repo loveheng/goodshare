@@ -131,4 +131,32 @@ class BackupSnapshotTest {
         repo.deleteItemEmbeddings(id)
         assertEquals(0, repo.embeddingsCount())
     }
+
+    @Test
+    fun `恢复时保留本地 Vault 条目及其队列与草稿`() {
+        val repo = newRepo()
+        repo.add(item("public-before", createdAt = 1))
+        val snap = Files.createTempFile("snap_vault_preserve", ".db").toFile()
+        snap.deleteOnExit()
+        repo.snapshotTo(snap)
+
+        // 快照导出后本地新增 Vault 条目 + 其队列任务/草稿、普通草稿、普通新条目
+        repo.add(item("vault-keep", isVault = true, createdAt = 2))
+        val vaultId = repo.list(vault = true).single().id!!
+        repo.enqueueTask(vaultId, "summarize")
+        repo.upsertDraft("edit:$vaultId:human_md", "edit:$vaultId:human_md", "vault-draft")
+        repo.upsertDraft("quick_note_bar", "quick_note_bar", "local-public-draft")
+        repo.add(item("public-after", createdAt = 3))
+
+        val r = repo.restoreFrom(snap)
+        assertEquals(1, r.itemCount, "恢复条目数只计快照面（不含本地保留 Vault）")
+        assertEquals(listOf("public-before"), repo.list().map { it.rawContent }, "公开条目回到快照状态")
+        val vaults = repo.list(vault = true)
+        assertEquals(1, vaults.size, "本地 Vault 条目在恢复后保留")
+        assertEquals("vault-keep", vaults.single().rawContent)
+        assertEquals("vault-draft", repo.getDraft("edit:$vaultId:human_md"), "Vault 草稿保留")
+        assertEquals(null, repo.getDraft("quick_note_bar"), "公开草稿随快照全量替换清除")
+        assertEquals(1, repo.pendingCount(), "Vault 队列任务保留")
+        assertEquals(vaultId, repo.listTasks().single()["item_id"], "保留的队列任务归属 Vault 条目")
+    }
 }

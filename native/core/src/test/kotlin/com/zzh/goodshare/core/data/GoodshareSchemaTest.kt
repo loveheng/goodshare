@@ -1,6 +1,7 @@
 package com.zzh.goodshare.core.data
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
@@ -100,6 +101,8 @@ class GoodshareSchemaTest {
         val golden = open(goldenFixture().toString()).use { it.structureByTable() }
         golden.getValue("inbox_items").add("IDX idx_inbox_ai_visible|0|c|ai_visible")
         golden.getValue("templates").add("IDX idx_templates_workspace|0|c|workspace_id")
+        // perf-tuning T3-3 增量（2026-12-31 JVM 基线裁决）：列表复合排序索引
+        golden.getValue("inbox_items").add("IDX idx_inbox_list_created|0|c|is_vault,is_deleted,created_at")
         return golden
     }
 
@@ -160,19 +163,47 @@ class GoodshareSchemaTest {
     }
 
     @Test
-    fun `同版本开口 ensure 兜底 裁决双索引收敛（T5-2 真机升级链盲区钉）`() {
+    fun `同版本开口 ensure 兜底 裁决索引族收敛（T5-2 真机升级链盲区钉）`() {
         val path = Files.createTempFile("goodshare_v23_no_verdict_idx", ".db")
         path.toFile().deleteOnExit()
         open(path.toString()).use { conn ->
-            // 模拟现网库实然形态：v23 无裁决双索引（Dart 时代产物，user_version=23——
+            // 模拟现网库实然形态：v23 无裁决索引（Dart 时代产物，user_version=23——
             // onCreate/onUpgrade 均不触发，唯一可达路径 = 同版本兜底 ensure）
             GoodshareSchema.onCreate(conn)
             conn.createStatement().use { st ->
                 st.execute("DROP INDEX idx_inbox_ai_visible")
                 st.execute("DROP INDEX idx_templates_workspace")
+                st.execute("DROP INDEX idx_inbox_list_created")
             }
             GoodshareSchema.open(conn)
             assertEquals(adjudicatedGolden(), conn.structureByTable())
+        }
+    }
+
+    @Test
+    fun `列表主查询走 created_at 索引（perf-tuning T3-3 回归钉）`() {
+        val path = Files.createTempFile("goodshare_created_at_plan", ".db")
+        path.toFile().deleteOnExit()
+        open(path.toString()).use { conn ->
+            GoodshareSchema.onCreate(conn)
+            // Repository.list 默认面（NEWEST 排序）的查询计划必须消除全表排序
+            conn.prepareStatement(
+                "EXPLAIN QUERY PLAN SELECT * FROM inbox_items " +
+                    "WHERE is_vault = ? AND is_deleted = 0 ORDER BY created_at DESC LIMIT ? OFFSET ?"
+            ).use { st ->
+                st.setInt(1, 0)
+                st.setInt(2, 50)
+                st.setInt(3, 0)
+                st.executeQuery().use { rs ->
+                    val plans = buildString {
+                        while (rs.next()) append(rs.getString("detail")).append('\n')
+                    }
+                    assertTrue(
+                        plans.contains("idx_inbox_list_created") && !plans.contains("TEMP B-TREE"),
+                        "列表查询应走复合索引且消除 ORDER BY 临时排序: $plans",
+                    )
+                }
+            }
         }
     }
 

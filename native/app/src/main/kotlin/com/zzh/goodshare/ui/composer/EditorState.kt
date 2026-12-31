@@ -58,14 +58,11 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
 
     /** 段值镜像（spans 即真相：text/selection 从引擎读）。
      *
-     *  ⚠ 镜像层收敛评估（2026-12-16 评审留痕，待后续轮专项）：onSegValueChange 经 11-26→
-     *  12-15 四轮 IME 竞态修复后已堆叠四层差异条件（退格路由/回车门 diff 锚/applyTextEdit/
-     *  本镜像 when），每修一个 bug 加一个条件而非收敛单一真相源。已知漏网：①composition 期
-     *  拆段分叉后 segValues 残留指向不存在区间的 compositionRange（文本一致跳过回写）；
-     *  ②reflect 全量重刷所有存活段，他段若在 IME 组合期会被 mirrorOf 静默清 composition。
-     *  收敛方向=引擎 EditOutcome 显式携带「本段需 UI 回写」标记（结构变更/程序化移光标置位），
-     *  镜像层只按标记回写、不再靠文本/选区差异猜测；前置条件=app 侧镜像层测试面（当前零覆盖，
-     *  12 个 composer 测试全在 :core 引擎层）。 */
+     *  镜像层收敛（2026-12-31）：引擎经 [EditOutcome.writeBackSegIds] 显式标记被主动改写的段
+     *  （结构变更/程序化移光标/拆合段/撤销重建/组合态收拢）；宿主只按标记 + 新段播种回写，
+     *  不再全量按文本/选区差异猜测——他段 IME 组合态不被静默清空，拆段后也不残留失效
+     *  compositionRange。行内打字（INLINE）走 onSegValueChange 的「接受 IME 缓冲」分支。
+     *  测试面：`native/app/src/test/.../EditorStateMirrorTest.kt`（镜像层/IME 交互面）。 */
     fun mirrorOf(seg: NoteTextSeg): TextFieldValue = TextFieldValue(
         text = seg.spans.plain,
         selection = TextRange(
@@ -152,23 +149,18 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
             ),
             activeMarks.toList(),
         )
-        reflect(doc.consumeOutcome(), textEdited = true)
+        val out = doc.consumeOutcome()
         // ① 修订（2026-11-24）：打字不再收盘——面板随 IME 展开/收起与打字保持展开，
-        // 仅拖动滚动/切后台/动作行等明确离场意图才收（悬浮球退隐对位已废弃）
-        // IME 守卫：引擎文本与回写值一致时不覆写（保组合态）；引擎改写文本
-        // （B+ 重编号/拆段）时从镜像回写（组合清空对位 ctrl.text 写语义）。
-        // 2026-11-26 复验：元数据级差异（composition/selection）也不得整值覆写——
-        // IME 提交帧整值回写会打断 BasicTextField 内部缓冲同步（paint 滞留空行，
-        // 滚动才恢复）；文本一致时保持 IME 自身缓冲为真相，仅选区不同做纯选区同步。
-        val mirrored = mirrorOf(seg)
-        when {
-            mirrored.text != new.text -> segValues[seg.id] = TextFieldValue(
-                text = mirrored.text,
-                selection = mirrored.selection,
-                composition = null,
-            )
-            mirrored.selection != new.selection -> segValues[seg.id] = new.copy(selection = mirrored.selection)
+        // 仅拖动滚动/切后台/动作行等明确离场意图才收（悬浮球退隐对位已废弃）。
+        // 镜像收敛（2026-12-31）：INLINE 路径（引擎未标记回写）接受 UI 自身缓冲为真相
+        //（text/composition 原样保留；IME 提交帧不回整值，防打断 BasicTextField 缓冲同步），
+        // 选区仍以引擎为准（程序化收拢/选区方向）。引擎主动改写（拆段/列表续项等）由
+        // reflect 按 writeBackSegIds 整值回写并清组合态。
+        if (out == null || seg.id !in out.writeBackSegIds) {
+            val fresh = mirrorOf(seg)
+            segValues[seg.id] = if (fresh.selection == new.selection) new else new.copy(selection = fresh.selection)
         }
+        reflect(out, textEdited = true)
     }
 
     /** UI 可观测段序列快照：构造即播种，宿主首次组合即可渲染（LazyColumn 数据源），
@@ -195,17 +187,14 @@ class NoteComposerEditorState(initialRows: List<List<String>>) {
         renderTick++
         // UI 可观测段序列快照：LazyColumn 按 item key 增量 diff（替代整树销毁重建）
         segsView = doc.segs.toList()
-        // 镜像全量重刷：结构变更/撤销重建后段对象全新（id 重编），旧 id 值态清掉。
-        // 选区也纳入重刷条件（2026-12-15 系统性修复）：出列/回车等引擎程序化移光标后
-        // 文本未变，若只按文本差异跳过回写，Compose 不会向 IME 推 updateSelection——
-        // Gboard 内部光标与引擎失同步，后续 DEL 落在它以为的位置上（不可预期删除/吞事件）。
-        val alive = doc.segs.filterIsInstance<NoteTextSeg>().map { it.id }.toSet()
+        // 镜像收敛回写（2026-12-31）：只回写引擎显式标记的段（writeBackSegIds）+ 未播种的新段；
+        // 不再全量按文本/选区差异猜测（防他段 IME 组合态被静默清空，见类头注释）。
+        val textSegs = doc.segs.filterIsInstance<NoteTextSeg>()
+        val alive = textSegs.map { it.id }.toSet()
         segValues.keys.retainAll(alive)
-        for (seg in doc.segs.filterIsInstance<NoteTextSeg>()) {
-            val fresh = mirrorOf(seg)
-            val cur = segValues[seg.id]
-            if (cur == null || cur.text != fresh.text || cur.selection != fresh.selection) {
-                segValues[seg.id] = fresh
+        for (seg in textSegs) {
+            if (seg.id in out.writeBackSegIds || segValues[seg.id] == null) {
+                segValues[seg.id] = mirrorOf(seg)
             }
         }
         val focusId = out.focusSegId

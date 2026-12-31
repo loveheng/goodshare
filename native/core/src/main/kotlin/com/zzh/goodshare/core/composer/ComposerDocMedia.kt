@@ -19,7 +19,9 @@ fun ComposerDoc.insertMedia(
         ensureTrailingText()
         val last = segs.filterIsInstance<NoteTextSeg>().last()
         recordOp(StructureOp(last.id, "insertMedia", url))
-        mergePending(EditOutcome(focusSegId = last.id, focusCaret = 0, needsRebuild = true))
+        mergePending(
+            EditOutcome(focusSegId = last.id, focusCaret = 0, needsRebuild = true, writeBackSegIds = setOf(last.id)),
+        )
     } else {
         val idx = segs.indexOf(active)
         // 段状态按光标位拆分：runs 截断到各自侧、行级档位留上侧（与回车语义一致），
@@ -35,7 +37,14 @@ fun ComposerDoc.insertMedia(
         tail.spans.selExtent = 0
         segs.add(idx + 2, tail)
         recordOp(StructureOp(tail.id, "insertMedia", url))
-        mergePending(EditOutcome(focusSegId = tail.id, focusCaret = 0, needsRebuild = true))
+        mergePending(
+            EditOutcome(
+                focusSegId = tail.id,
+                focusCaret = 0,
+                needsRebuild = true,
+                writeBackSegIds = setOf(active.id, tail.id),
+            ),
+        )
     }
 }
 
@@ -95,6 +104,7 @@ fun ComposerDoc.removeMedia(m: NoteMediaSeg) {
             focusCaret = caretOffset,
             needsRebuild = true,
             removedSegs = removed,
+            writeBackSegIds = setOfNotNull(caretSeg?.id),
         ),
     )
 }
@@ -133,6 +143,8 @@ internal fun ComposerDoc.finalizeComposing(seg: NoteTextSeg, composingActive: Bo
     val end = maxOf(seg.spans.selBase, seg.spans.selExtent).coerceIn(0, seg.spans.plain.length)
     seg.spans.selBase = end
     seg.spans.selExtent = end
+    // 组合态被收拢 → 该段 UI 镜像必须整值回写（清 composition），即使后续动作早退无文本变更。
+    mergePending(EditOutcome(writeBackSegIds = setOf(seg.id)))
 }
 
 /** 待办勾选切换（行属性版）：翻转行属性 run 的 done，文本零改动。 */
@@ -141,7 +153,7 @@ fun ComposerDoc.toggleTodo(seg: NoteTextSeg, target: SpanListRun, composingActiv
     if (!toggleTodoAt(seg.spans, target.start)) return
     beginStructuralStep()
     recordOp(StructureOp(seg.id, "toggleTodo"))
-    mergePending(EditOutcome(needsRebuild = true, clearActiveMarks = true))
+    mergePending(EditOutcome(needsRebuild = true, clearActiveMarks = true, writeBackSegIds = setOf(seg.id)))
 }
 
 /** 档位选择（转盘标题扇区 H1/H2、正文直选）：光标行整行直设（0 回正文），选择区不丢；
@@ -159,7 +171,13 @@ fun ComposerDoc.setListLevel(seg: NoteTextSeg, level: Int, composingActive: Bool
     setLineKindAt(seg.spans, caret, target)
     recordOp(StructureOp(seg.id, "setListLevel", level.toString()))
     mergePending(
-        EditOutcome(focusSegId = seg.id, focusCaret = caret, needsRebuild = true, clearActiveMarks = true),
+        EditOutcome(
+            focusSegId = seg.id,
+            focusCaret = caret,
+            needsRebuild = true,
+            clearActiveMarks = true,
+            writeBackSegIds = setOf(seg.id),
+        ),
     )
 }
 
@@ -185,7 +203,13 @@ fun ComposerDoc.setLineKind(seg: NoteTextSeg, kind: LineKindTarget, composingAct
     }
     val (focusId, focusCaret) = focusTarget ?: (seg.id to caret)
     mergePending(
-        EditOutcome(focusSegId = focusId, focusCaret = focusCaret, needsRebuild = true, clearActiveMarks = true),
+        EditOutcome(
+            focusSegId = focusId,
+            focusCaret = focusCaret,
+            needsRebuild = true,
+            clearActiveMarks = true,
+            writeBackSegIds = setOf(seg.id, focusId),
+        ),
     )
 }
 
@@ -247,5 +271,5 @@ fun ComposerDoc.applyMarkToSelection(seg: NoteTextSeg, mark: InlineMark, composi
     seg.spans.selBase = s
     seg.spans.selExtent = e
     recordOp(FormatRangeOp(seg.id, s, e, mark))
-    mergePending(EditOutcome(needsRebuild = true, clearActiveMarks = true))
+    mergePending(EditOutcome(needsRebuild = true, clearActiveMarks = true, writeBackSegIds = setOf(seg.id)))
 }

@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-22
+updated: 2026-12-31
 ---
 
 # E4 导航外围与安全域 · 行为清单（T4.15 抽取，2026-11-22）
@@ -56,6 +56,13 @@ updated: 2026-11-22
 - **多任务卡鹦鹉螺全遮（非模糊）**：vault 可见（视面或 vault 详情）时滑入 Recents，App 缩略图**全屏替换为鹦鹉螺品牌图**（`NautilusGlyph`/`KnotIllustration`，T4.1 资产已迁移）——**非高斯模糊**（模糊仍有轮廓泄露；品牌全遮 =「保险箱关上了」仪式感）。实现与 FLAG_SECURE 同接线点：退后台（ON_STOP）且 vault 可见 → 全屏品牌罩层被系统快照 → RESUME 移除。边界注记（T4.1 直测）：ROM pause 瞬间快照 = 两包共同边界，硬化即本件。
 - **剪贴板敏感标记**：保险箱语境（vault 视面/vault 条目详情）复制文本须打 `ClipDescription.EXTRA_IS_SENSITIVE`（Android 13+/API 33+，**低版本 no-op 照录**）——防输入法/剪贴板历史嗅探。复制面 = 详情页复制路径（RichBlockRender 代码块复制等 `LocalClipboardManager` 调用点收敛到统一 helper，按 vault 语境传敏感标记）。自洽说明照录：本 App 自身剪贴板收集链路读不到该标记文本 = **正确**（保险箱内容本就不该进明文库，隐私承诺补完非缺陷）。
 - **对拍锚点**：无源测试 → 真机走查（进 vault → Recents 缩略图全遮/退出恢复可截；vault 详情同验；剪贴板标记 API 33+ 真机）。
+
+### 4.1 真机 ROM 实证与裁决（2026-12-31，T4.15b/c 收口）
+
+- **ColorOS 真机（PLQ110 / API 37）**：`VaultSecureGate` 执行 `window.addFlags(FLAG_SECURE)` 被 ROM WMS 过滤——应用日志 `before=81810100 after=81810100`（FLAG_SECURE 位未落）；`setRecentsScreenshotEnabled(false)` 同样无效。以 `input keycombination KEYCODE_POWER KEYCODE_VOLUME_DOWN` 触发系统级截图（非 adb screencap 通道）：截图 UI 正常落盘且内容为保险箱视图正文（非黑屏）；adb screencap 同样可采内容。
+- **SurfaceView+setSecure avenue 试验与裁决**：保险箱态即时添置全屏透明 `SurfaceView.setSecure(true)`（`setZOrderOnTop`/`TRANSLUCENT`）——SurfaceFlinger 层表可见 `SurfaceView[...]`，但系统截图/Recents 仍透出下层 app window（透明 secure 层仅自身不入捕获，不遮 underlying window）；若改不透明 secure 层则物理屏遮挡保险箱 UI 不可用。**裁决：不做 SurfaceView 兜底（代码撤除）**；ColorOS 无应用级主动防截屏手段，边界记为 ROM 限制（标准 Android/模拟器 FLAG_SECURE 正常：screencap 主体全黑仅余手势条）。
+- **Recents**：保险箱态直接 APP_SWITCH 可能命中 ColorOS pause 瞬间缓存帧（缩略图仍显示保险箱视图内容——既有「响应式罩层赢不了竞态」边界实证）；先 HOME 退后台待 `PrivacyBlurOverlay` 品牌罩层生效后再进 Recents，缩略图已为全遮（无内容泄露）。保留 FLAG_SECURE @ 标准 ROM + 品牌罩层兜底组合，ROM 级残余边界留档。
+- **T4.15c 剪贴板**（模拟器 API 37，`clipboard_inspect` 调试探针）：保险箱条目代码块复制 → `hasClip=true sensitive=true extraKeys=[android.content.extra.IS_SENSITIVE] textLength=15`；普通视图「复制全文」对照 → `sensitive=false extraKeys=[]`（API 33+ 门控与统一出口 `VaultSecureGate.copyText` 实证）。
 
 ## 5. W6-a Pull 消费端（e3-mcp-face §7-11 + on_device_service.dart 逐字冻结）
 
@@ -116,6 +123,12 @@ updated: 2026-11-22
 - **错误语义**：`OnDeviceHostUnavailable`（环境态：桥未就绪/宿主未连入——引擎侧快速失败 McpRpcError 映射）→ 失败注记，**与宿主侧失败（PlatformException error 帧）区分**，后者 → toast + 失败注记（降级显式可知，不静默吞）。
 - **占位恢复**：页面打开时 `tasksForItem(itemId)` 恢复在途占位 + `events` 订阅收敛（onDeviceAsyncEnabled 且有在途任务时）。
 - 原生落装位：`DetailInspiration`/`DetailPage` 即时摘要路径加分支出品（**caps 开关读 AiCapabilities.onDeviceAsyncEnabled，T4.6 设置页已有**）。
+
+### 5.7 真机联调实证（2026-12-31，T4.15d 收口）
+
+- **宿主侧补齐（goodhub 跨仓）**：`ai/complete` 回程信封原生迁移误写扁平 `content_type/text` → 修正为契约 `content:{type:"text",text}`（goodshare `extractText` 依赖 `content.text`）；`host/onDeviceTaskStatus` Binder 反向路由在 native 版悬空（SDK api.md §7.2 注记已明示后续包）→ 按 Flutter `forwardSupplyTaskStatus` 口径接线（M5 callerKey 过滤、not_found/queued/running/delivered/expired/failedExhausted 投影经 content.text 回程）；goodhub debug 源集补 `simulate_deferred_result` 动作供无模型环境走查交付分支。
+- **goodshare 侧联调（emulator-5554，goodshare↔goodhub Binder 挂载）**：⚡即时摘要 → `ai/complete{allow_deferred:true}` 冷态回执 deferred → 占位「端侧后台分析中，结果自动回填」+ `flutter.on_device.deferred.v1` 持久化；前台 30s 周期实拉 `host/onDeviceTaskStatus`（queued，无 DEGRADE）；退后台 4s 零轮询（No Active Polling 实证）；回前台拉一次交付 → 摘要预览卡（忽略/采用）+ 登记表清零。
+- **分支走查**：进程杀重启后详情占位恢复（登记表持久化）；交付前改条目正文 → Pull 收敛「条目正文已变化，分析结果已过期」（stale）；宿主进程重启（任务池清空）→ Pull 回 not_found 并清理本地登记。注：模拟器无端侧模型资产，结果写入走 goodhub 调试动作 `simulate_deferred_result`（引擎真实推理链见 T3.6 引擎侧验收）；宿主退后台被系统 CachedAppOptimizer 冻结时反向请求会悬挂（联调用 `unfreeze` 解冻，属已登记环境事实）。
 
 ## 6. 组合根装配增量（AppGraph.init 对位 main.dart 序）
 

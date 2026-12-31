@@ -48,6 +48,15 @@ android {
     }
 
     buildTypes {
+        // 基准变体（perf-tuning T1.3）：非 debuggable + release 签名（与现网装机同签名
+        // 覆盖装，零数据风险）+ 非 R8（codelab 基准变体口径——Macrobenchmark 对混淆包
+        // 的测试 APK 强制同开 R8，测试面缺类豁免链复杂；非混淆仅绝对值轻微偏悲观，
+        // 同变体 A/B 对照不失真）。release 变体（R8 生产形态）不受影响。
+        create("benchmark") {
+            isDebuggable = false
+            matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("release")
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             // E0 即开 R8：管线早实证，keep 缺口（sherpa/uniffi/goodhub SDK 反射）已预登记在
@@ -80,6 +89,24 @@ android {
     }
 }
 
+// 单测期 rich_text 原生核心查找（perf-tuning T1.2；:core tasks.test 同款口径）：
+// RICH_TEXT_LIB 环境变量直通，缺省探测兄弟仓 cargo 产物（release 优先，debug 兜底）；
+// 同一 .so 双通道：env=扁平 C-ABI 直连面，sysprop=uniffi Kotlin 绑定通道（preview 通道）
+tasks.withType<Test>().configureEach {
+    val envSo = System.getenv("RICH_TEXT_LIB")
+    val richTextSo = envSo?.takeIf { it.isNotEmpty() }
+        ?: listOf("release", "debug")
+            .map {
+                projectDir.resolve("../../").canonicalFile
+                    .resolve("../rich_text/native/rich_text_uniffi/target/$it/librich_text_uniffi.so")
+            }
+            .firstOrNull { it.isFile }?.absolutePath
+    if (richTextSo != null) {
+        environment("RICH_TEXT_LIB", richTextSo)
+        systemProperty("uniffi.component.rich_text_uniffi.libraryOverride", richTextSo)
+    }
+}
+
 dependencies {
     implementation(project(":core")) {
         // jna jar 变体随 :core 传递，与下方 AAR 同类冲突——桌面测试面归 :core 自持，Android 运行时独用 AAR
@@ -93,12 +120,12 @@ dependencies {
     // 不启用（Flutter 侧同款接管模式，thirdconnect 契约面经 SDK 冻结）。
     implementation("com.zzh.goodhub.mcp:goodhub-mcp-plugin-core:0.6.1")
 
-    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.6）。
+    // T4.3b3 同介质采集端点：debug 桥原生库（协议契约与 Flutter 版桥一致，mavenLocal 0.5.7）。
     // 仅 debug 编译面（release 变体 DebugBridgeWiring 空实现，库不进生产产物）。
-    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.6")
+    debugImplementation("com.appdebugbridge:app-debug-bridge:0.5.7")
     // 桥 Compose 语义树投影（SemanticsNode → DebugNode）：ui-tree/uiContains 观测面数据源。
-    // 0.5.0 补发勾选态投影（ToggleableState → checked/toggleState），须与主桥 0.5.3 同批升级
-    debugImplementation("com.appdebugbridge:app-debug-bridge-compose:0.5.0")
+    // 0.5.1 补多窗口语义采集+焦点投影（ToggleableState → checked/toggleState 自 0.5.0 起），与主桥 0.5.7 同批
+    debugImplementation("com.appdebugbridge:app-debug-bridge-compose:0.5.1")
 
     // 版本取 goodTools 本机已缓存组合（compose-bom 2024.12.01 / activity-compose 1.9.3）。
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
@@ -155,6 +182,10 @@ dependencies {
     // McpHttpServerBodyTest 经 DriverManager 起 sqlite JDBC 连接（:core 同款测试驱动，
     // T1.1 裁决口径）；2026-12-16 T4.9 退役时误随临时复现组一并移除，致 :app:test 红——补回。
     testImplementation("org.xerial:sqlite-jdbc:3.46.1.0")
+    // perf 基准面（perf-tuning T1.2）：list_items → previewOf 走 rich_text JNA 直连——
+    // :app 单测 classpath 需桌面 jar 变体供 libjnidispatch.so（主运行时仍独用 AAR，
+    // 上方 exclude 口径不变）；原生库查找注入见下方 tasks.withType<Test> 块（:core 同款）
+    testImplementation("net.java.dev.jna:jna:5.17.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     // Compose UI instrumented 测试（composer 尾段滚动手感回归；同 BOM 缓存组合）

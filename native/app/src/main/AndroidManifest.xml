@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- MCP HTTP 回退调试通道（loopback）+ 前台服务保活（dataSync，与 AI 队列共用单实例） -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -18,19 +19,28 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 
     <!-- goodhub 本地插件签名权限：仅同签名 app 可 bind 本 MCP 服务（thirdconnect §1.2.6）。
-         goodhub 侧需同步声明 <uses-permission android:name="com.zzh.goodhub.permission.MCP_SERVER"/>，
-         且两 app 同签名（同机 debug keystore 一致即可，#9 同签名门禁依赖点）。 -->
-    <permission
-        android:name="com.zzh.goodhub.permission.MCP_SERVER"
-        android:protectionLevel="signature" />
+         定义权归属（2026-12-28 治理拍板，SSOT=docs/design/mcp-permission-ownership.md）：
+         com.zzh.goodhub.permission.MCP_SERVER 的 <permission> 定义唯一归 goodhub 宿主单源持有，
+         插件仓（本 app/shiguang/goodTools/SDK sample）一律纯 <uses-permission> 引用——同名
+         signature 权限多定义主必撞 INSTALL_FAILED_DUPLICATE_PERMISSION（2026-12-28 两次实证）。
+         本 app 是插件方：只引用不定义，服务护门 android:permission= 语义不变（护门只要求权限
+         有定义，不要求护门方自己是定义主）。两 app 同签名（同机 debug keystore / 同 release
+         keystore 族）即获 signature 授权，#9 同签名门禁依赖点。 -->
+    <uses-permission android:name="com.zzh.goodhub.permission.MCP_SERVER" />
 
     <application
         android:name=".GoodshareApplication"
+        android:enableOnBackInvokedCallback="true"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.GoodshareNative"
         android:networkSecurityConfig="@xml/network_security_config"
         android:allowBackup="true">
+        <!-- shell 级可剖析（perf-tuning T1.3）：Macrobenchmark 帧耗时/启动指标在
+             非 debuggable 包上采数的前提；只开放 shell 工具剖析权限，无数据暴露面 -->
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -1,6 +1,6 @@
 ---
 status: draft
-updated: 2026-10-02
+updated: 2026-12-31
 ---
 
 # S3 备份与恢复设计
@@ -121,6 +121,7 @@ sequenceDiagram
 
 - 顺序：先 DB 后附件——附件下载中断时条目已恢复，附件缺失走既有「文件缺失」UI 降级态，不阻断。
 - 恢复导入的表：`inbox_items` / `ai_task_queue` / `daily_metrics` / `drafts` 全量替换（含软删条目，保留期语义随数据走）。
+- **本地 Vault 保留（2026-12-31 T5.3d 走查补）**：快照物理排除 Vault，但恢复整库替换时事务内先暂存本地 `is_vault=1` 条目及其队列/草稿，导入快照后回填；确认弹窗「保险箱不受影响」兑现，恢复条目计数仍按快照面统计。
 - DB 导入后 `notifyListeners` 一次；附件落盘不走写路径（不 bump `version`——恢复是整体替换，不做 CAS）。
 
 ## 6. 安全边界

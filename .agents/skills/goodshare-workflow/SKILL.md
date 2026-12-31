@@ -151,7 +151,7 @@ cd android && ./gradlew clean && cd ..    # 深度原生构建缓存清理
 
 ## 开发规约（硬规则）
 
-> 下列为拾贝项目级硬规则，源自实踩坑的显式决策（均在 `context/epics/goodshare/memory.md` 有记录），优先级等同 memory 硬规则。新代码若违反即视为缺陷，Code Review / AI 生成代码须主动核对。
+> 下列为拾贝项目级硬规则，源自实踩坑的显式决策（均在 `context/archive/goodshare/memory.md` 有记录），优先级等同 memory 硬规则。新代码若违反即视为缺陷，Code Review / AI 生成代码须主动核对。
 
 - **R1 错误必须被用户与 AI 共同感知（2026-09-28，用户原话「错误要描述清楚原因被用户给感知到，这样未来对 ai 也是优好的」）**：任何会让任务「失败 / 无产出」的路径，失败原因不能只 `debugPrint` 静默丢失。原因要落 `ai_task_queue.last_note`，并**同时**（a）进 UI 状态反馈（详情页状态条 / 任务队列页 `last_note`，失败时红字）与（b）进 MCP 返回体——现状是 `get_item` 回传 `last_task{action,status,note}`，让 AI 读到与用户**同一份**文字。**同一份可观测状态，人看到啥 AI 看到啥；否则 AI 只能盲重触发**。管线给的具体 `note` 优先于按状态猜的兜底文案；失败 / 空产出都要给**可行动的下一步**，不要只说「失败」。落点：管线 `ReconstructResult.note` + `QueueConsumer.catch` 写 `finishTask('failed', note:)` + 完成也写 `result.note`（「完成但无产出」不是静默成功）。
 

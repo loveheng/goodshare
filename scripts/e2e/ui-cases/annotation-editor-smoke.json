@@ -1,6 +1,6 @@
 {
   "name": "annotation-editor-smoke",
-  "desc": "标注编辑器回归：图片条目详情→长按图片块→能力页→图片标注→标注画布打开（systemUi 跨 window 断言）→返回",
+  "desc": "标注编辑器回归：图片条目详情→长按图片块→能力页（uiContains 语义树）→tap_node 图片标注→标注画布窗口 compose:/2 出现（uiContains label 标注画布/图片标注）→back 关闭（替代 systemUi 与硬编码 tap_bounds）",
   "steps": [
     { "op": "restart", "args": {} },
     { "op": "sleep_ms", "args": { "ms": 1500 } },
@@ -8,12 +8,15 @@
     { "op": "wait_ui", "args": { "anchor": { "label": "图片条目" }, "timeout": 8 } },
     { "op": "longPress", "args": { "label": "图片条目" } },
     { "op": "sleep_ms", "args": { "ms": 800 } },
-    { "op": "systemUi", "args": { "anchor": "识别文字", "count": 1 } },
-    { "op": "tap_bounds", "args": { "bounds": "211,1991,199,71" } },
+    { "op": "uiContains", "args": { "anchor": { "text": "识别文字" } } },
+    { "op": "action", "args": { "name": "tap_node", "json": { "text": "图片标注" } } },
     { "op": "sleep_ms", "args": { "ms": 800 } },
-    { "op": "systemUi", "args": { "anchor": "标注画布", "count": 1 } },
-    { "op": "systemUi", "args": { "anchor": "图片标注", "count": 1 } },
+    { "op": "uiContains", "args": { "anchor": { "label": "标注画布" } } },
+    { "op": "uiContains", "args": { "anchor": { "text": "图片标注" } } },
+    { "op": "uiContains", "args": { "anchor": { "stableId": "compose:/2" } } },
     { "op": "screenshot", "args": { "out": "annotation_S1.png" } },
-    { "op": "back", "args": {} }
+    { "op": "back", "args": {} },
+    { "op": "sleep_ms", "args": { "ms": 500 } },
+    { "op": "uiNotContains", "args": { "anchor": { "stableId": "compose:/2" } } }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "name": "detail-tag-smoke",
-  "desc": "详情页内操作：卡片进详情 → ⋯ 编辑标签打开 TagEditorSheet → 取消关闭（只读，不改数据）（label 锚点改指针点击：0.5.4 语义 click 消费未触发，tap_text 走物理坐标）（TagEditorSheet 独立 window，改系统 UI 通道断言）",
+  "desc": "详情页内操作：卡片进详情 → ⋯ 编辑标签打开 TagEditorSheet → uiContains 断言弹窗节点（SDK 0.5.7 跨窗口采集）→ tap_node 取消语义关闭 → uiNotContains 弹窗根消失（只读，不改数据）",
   "steps": [
     {
       "op": "restart",
@@ -37,9 +37,11 @@
       }
     },
     {
-      "op": "systemContains",
+      "op": "uiContains",
       "args": {
-        "text": "输入标签"
+        "anchor": {
+          "text": "输入标签"
+        }
       }
     },
     {
@@ -52,20 +54,30 @@
       }
     },
     {
-      "op": "systemTap",
+      "op": "sleep_ms",
       "args": {
-        "x": 600,
-        "y": 500
+        "ms": 400
       }
     },
     {
-      "op": "systemNotContains",
+      "op": "uiNotContains",
       "args": {
-        "text": "输入标签"
+        "anchor": {
+          "text": "输入标签"
+        }
       }
     },
     {
-      "op": "back"
+      "op": "uiNotContains",
+      "args": {
+        "anchor": {
+          "stableId": "compose:/1"
+        }
+      }
+    },
+    {
+      "op": "back",
+      "args": {}
     },
     {
       "op": "routeEquals",

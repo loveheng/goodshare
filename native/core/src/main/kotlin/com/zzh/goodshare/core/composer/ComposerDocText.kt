@@ -78,6 +78,7 @@ fun ComposerDoc.applyTextEdit(
                     focusSegId = seg.id,
                     focusCaret = r.caret,
                     clearActiveMarks = true,
+                    writeBackSegIds = setOf(seg.id),
                 ),
             )
             return
@@ -114,6 +115,7 @@ fun ComposerDoc.applyTextEdit(
 internal fun ComposerDoc.materializeNewlines(seg: NoteTextSeg, start: Int, inserted: String) {
     var cur = seg
     var base = 0 // cur.spans.plain 在变更后全文中的起始偏移
+    val touched = mutableSetOf(seg.id)
     for (i in inserted.indices) {
         if (inserted[i] != '\n') continue
         val k = start + i
@@ -142,6 +144,7 @@ internal fun ComposerDoc.materializeNewlines(seg: NoteTextSeg, start: Int, inser
         }
         val idx = segs.indexOf(cur)
         segs.add(idx + 1, tail)
+        touched.add(tail.id)
         base = k + 1
         cur = tail
     }
@@ -152,6 +155,7 @@ internal fun ComposerDoc.materializeNewlines(seg: NoteTextSeg, start: Int, inser
             focusCaret = cur.spans.plain.length,
             needsRebuild = true,
             clearActiveMarks = true,
+            writeBackSegIds = touched,
         ),
     )
 }

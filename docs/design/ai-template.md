@@ -1,11 +1,11 @@
 ---
 status: active
-updated: 2026-10-15
+updated: 2026-12-31
 ---
 
 # 内容生产模板（AI 托管 + 人类消费）
 
-> SSOT 声明：本文档是「内容生产模板」功能的设计与口径 SSOT——双视图派生、ADR（管理权归 AI）、P2 只追加回写、授权断点口径、详情页呈现规约。过程记忆在 `context/epics/ai-template/`；远程任务接缝契约见 [ai-app-split.md](ai-app-split.md) §3；冲突时本文档对**模板域**优先。
+> SSOT 声明：本文档是「内容生产模板」功能的设计与口径 SSOT——双视图派生、ADR（管理权归 AI）、P2 只追加回写、授权断点口径、详情页呈现规约。过程记忆在 `context/archive/ai-template/`；远程任务接缝契约见 [ai-app-split.md](ai-app-split.md) §3；冲突时本文档对**模板域**优先。
 
 ## 1. 定位与范围
 

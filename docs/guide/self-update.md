@@ -1,6 +1,6 @@
 ---
 status: active
-updated: 2026-11-23
+updated: 2026-12-31
 ---
 
 # 自更新与热更指南
@@ -65,6 +65,7 @@ updated: 2026-11-23
 ```
 
 - `versionCode` 与原生 `native/app/build.gradle.kts` 的 `versionCode`（如 8071）比较，**大于**才提示更新
+- `minVersionCode`（可选整数）：当前 build 低于该值时更新页转为全屏「必须升级」提示（仅保留下载/安装，无关闭入口）；缺省/null 不强制
 - `sha256` 生成：`sha256sum app-release.apk`
 - `applicationId`：清单声明归属的应用（`release-r2.sh` 发布时自动写入）。客户端拉取清单与下载前都会与当前应用包名比对，**不一致直接拒用**（连 `config` 段也不应用）——多 app 共用同一更新托管（如同一个 R2 桶）时防「串包」：装到来路不明的 app、或把别人的公告/MCP 指令/功能开关当成自己的配置。旧格式清单无此字段时放行（向后兼容），完整性仍由 `sha256` 兜底
 - `config.mcpInstructions` 非空时会覆盖 MCP `initialize` 返回的服务说明（下次客户端连接生效）
@@ -85,7 +86,7 @@ updated: 2026-11-23
 
 ### flags.llmManifestUrl（端侧大模型目录热更）——**已退役**
 
-> [已退役 2026-10-14] 端侧 LLM 随 ai-app-split M2 整体迁出（`lib/ai/llm_model_manager.dart` 已删，`RemoteConfigStore` 不再消费该 key），模型目录热更改由 AI 宿主 App 自管。以下 manifest 格式仅存史备查；仓库样例 `updates/llm-manifest.json` 为遗留孤儿文件（无代码消费，清理登记见 context/todos.md）。继任文档：`docs/design/ai-app-split.md`。
+> [已退役 2026-10-14] 端侧 LLM 随 ai-app-split M2 整体迁出（`lib/ai/llm_model_manager.dart` 已删，`RemoteConfigStore` 不再消费该 key），模型目录热更改由 AI 宿主 App 自管。以下 manifest 格式仅存史备查；仓库样例 `updates/llm-manifest.json` 已清理移除（无代码消费）。继任文档：`docs/design/ai-app-split.md`。
 
 ```json
 "flags": {
@@ -93,7 +94,7 @@ updated: 2026-11-23
 }
 ```
 
-manifest 格式（原仓库内样例 `updates/llm-manifest.json`，已无消费方）：
+manifest 格式（样例已移除，仅存史备查）：
 
 ```json
 {
